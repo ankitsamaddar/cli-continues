@@ -42,8 +42,8 @@ import { EDIT_TOOLS, READ_TOOLS, SHELL_TOOLS, TOOL_NAMES, WRITE_TOOLS } from '..
 // ── tool-names.ts ────────────────────────────────────────────────────────────
 
 describe('TOOL_NAMES', () => {
-  it('contains exactly 20 tools', () => {
-    expect(TOOL_NAMES).toHaveLength(20);
+  it('contains exactly 22 tools', () => {
+    expect(TOOL_NAMES).toHaveLength(22);
   });
 
   it('includes all known tools', () => {
@@ -68,6 +68,8 @@ describe('TOOL_NAMES', () => {
       'omp',
       'devin',
       'cmd',
+      'mistral-vibe',
+      'vscode-copilot',
     ];
     expect([...TOOL_NAMES]).toEqual(expected);
   });
