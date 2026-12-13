@@ -27,6 +27,8 @@ export const TOOL_NAMES = Object.freeze([
   'cmd',
   'mistral-vibe',
   'vscode-copilot',
+  'jcode',
+  'freebuff',
 ] as const);
 
 /** Source CLI tool — derived from TOOL_NAMES, never defined manually */

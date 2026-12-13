@@ -90,7 +90,9 @@ describe('crossToolResume debug prompt mode', () => {
     const output = logSpy.mock.calls.map((call: unknown[]) => String(call[0])).join('\n');
     expect(output).toContain('# 🔄 Session Handoff');
     expect(output).toContain('.continues-handoff-resume-debug-test.md');
-    expect(output).toContain('Read `.continues-handoff-resume-debug-test.md` first, then continue the work.');
+    expect(output).toContain(
+      'Read `.continues-handoff-resume-debug-test.md` first to load the session context, and wait for my instructions.',
+    );
     expect(spawnMock).not.toHaveBeenCalled();
   });
 

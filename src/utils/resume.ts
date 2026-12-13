@@ -238,7 +238,7 @@ function buildReferencePrompt(session: UnifiedSession): string {
     `| Context file | \`${file}\` |`,
     session.summary ? `| Last task | ${session.summary.slice(0, 80)} |` : '',
     ``,
-    `Read \`${file}\` first, then continue the work.`,
+    `Read \`${file}\` first to load the session context, and wait for my instructions.`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -256,7 +256,7 @@ function buildReferencePrompt(session: UnifiedSession): string {
  * this prompt simply instructs the target tool to read that file.
  */
 export function buildWindowsSafePrompt(session: UnifiedSession): string {
-  return `Continuing a coding session from ${session.source}. Read the file ${handoffFileName(session)} in the current directory for full context and continue where it left off.`;
+  return `Continuing a coding session from ${session.source}. Read the file ${handoffFileName(session)} in the current directory for full context and wait for my instructions.`;
 }
 
 /**

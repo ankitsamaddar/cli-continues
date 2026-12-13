@@ -1353,9 +1353,7 @@ export function createVscodeCopilotFixture(): FixtureDir {
       {
         requestId: 'request_00000002',
         message: { text: 'Great, please also add error handling' },
-        response: [
-          { value: 'Done. I added try-catch blocks and proper error messages to the validation function.' },
-        ],
+        response: [{ value: 'Done. I added try-catch blocks and proper error messages to the validation function.' }],
         result: { details: 'GPT-4.1 • 1x' },
         timestamp: 1758735149883,
       },
@@ -1363,10 +1361,7 @@ export function createVscodeCopilotFixture(): FixtureDir {
   };
 
   fs.writeFileSync(path.join(chatSessionsDir, `${sessionId}.json`), JSON.stringify(sessionData, null, 2));
-  fs.writeFileSync(
-    path.join(hashDir, 'workspace.json'),
-    JSON.stringify({ folder: 'file:///home/user/project' }),
-  );
+  fs.writeFileSync(path.join(hashDir, 'workspace.json'), JSON.stringify({ folder: 'file:///home/user/project' }));
 
   return {
     root,
@@ -1395,10 +1390,32 @@ export function createMistralVibeFixture(): FixtureDir {
 
   const messages = [
     JSON.stringify({ role: 'system', content: 'You are Mistral Vibe.', injected: false, message_id: '00000001' }),
-    JSON.stringify({ role: 'user', content: 'Fix the authentication bug in login.ts', injected: false, message_id: '00000002' }),
-    JSON.stringify({ role: 'assistant', content: 'I found the issue in login.ts. The token validation was missing.', injected: false, tool_calls: null, message_id: '00000003' }),
-    JSON.stringify({ role: 'user', content: 'Great, please also add error handling', injected: false, message_id: '00000004' }),
-    JSON.stringify({ role: 'assistant', content: 'Done. I added try-catch blocks and proper error messages.', injected: false, tool_calls: null, message_id: '00000005' }),
+    JSON.stringify({
+      role: 'user',
+      content: 'Fix the authentication bug in login.ts',
+      injected: false,
+      message_id: '00000002',
+    }),
+    JSON.stringify({
+      role: 'assistant',
+      content: 'I found the issue in login.ts. The token validation was missing.',
+      injected: false,
+      tool_calls: null,
+      message_id: '00000003',
+    }),
+    JSON.stringify({
+      role: 'user',
+      content: 'Great, please also add error handling',
+      injected: false,
+      message_id: '00000004',
+    }),
+    JSON.stringify({
+      role: 'assistant',
+      content: 'Done. I added try-catch blocks and proper error messages.',
+      injected: false,
+      tool_calls: null,
+      message_id: '00000005',
+    }),
   ];
   fs.writeFileSync(path.join(sessionDir, 'messages.jsonl'), messages.join('\n') + '\n');
 
@@ -1489,6 +1506,132 @@ export function createOpenCodeJsonFixture(): FixtureDir {
       type: 'text',
       text: 'I found the issue. The token validation was missing.',
     }),
+  );
+
+  return {
+    root,
+    cleanup: () => fs.rmSync(root, { recursive: true, force: true }),
+  };
+}
+
+/**
+ * Create JCode fixture (~/.jcode/sessions + todos + memory)
+ */
+export function createJcodeFixture(): FixtureDir {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'test-jcode-'));
+  const sessionsDir = path.join(root, 'sessions');
+  const todosDir = path.join(root, 'todos');
+  const memoryProjectsDir = path.join(root, 'memory', 'projects');
+  fs.mkdirSync(sessionsDir, { recursive: true });
+  fs.mkdirSync(todosDir, { recursive: true });
+  fs.mkdirSync(memoryProjectsDir, { recursive: true });
+
+  const sessionId = 'session_test_1796068133942_abcdef123456';
+  const sessionData = {
+    id: sessionId,
+    title: 'Fix auth bug',
+    created_at: '2026-05-08T12:00:00.000Z',
+    updated_at: '2026-05-08T12:05:00.000Z',
+    working_dir: '/home/user/project',
+    model: 'claude-sonnet-4',
+    messages: [
+      {
+        id: 'm0',
+        role: 'user',
+        display_role: 'system',
+        timestamp: '2026-05-08T12:00:00.000Z',
+        content: [
+          { type: 'text', text: '<system-reminder>\nWorking directory: /home/user/project\n</system-reminder>' },
+        ],
+      },
+      {
+        id: 'm1',
+        role: 'user',
+        timestamp: '2026-05-08T12:01:00.000Z',
+        content: [{ type: 'text', text: 'Fix the authentication bug in login.ts' }],
+      },
+      {
+        id: 'm2',
+        role: 'assistant',
+        timestamp: '2026-05-08T12:02:00.000Z',
+        content: [
+          { type: 'text', text: 'I found the issue in login.ts.' },
+          { type: 'tool_use', id: 'tu1', name: 'edit', input: { file_path: '/home/user/project/src/login.ts' } },
+        ],
+      },
+      {
+        id: 'm3',
+        role: 'user',
+        timestamp: '2026-05-08T12:03:00.000Z',
+        content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'ok', is_error: false }],
+      },
+    ],
+  };
+  fs.writeFileSync(path.join(sessionsDir, `${sessionId}.json`), JSON.stringify(sessionData, null, 2));
+  fs.writeFileSync(
+    path.join(todosDir, `${sessionId}.json`),
+    JSON.stringify([{ content: 'Add regression test for login.ts', status: 'pending', priority: 'high' }]),
+  );
+  fs.writeFileSync(
+    path.join(todosDir, `${sessionId}-plan.json`),
+    JSON.stringify({ title: 'Auth Fix', user_intention: 'Fix token validation in login.ts' }),
+  );
+  fs.writeFileSync(
+    path.join(memoryProjectsDir, 'proj1.json'),
+    JSON.stringify({
+      memories: {
+        mem1: {
+          content: 'Token validation requires checking expiry.',
+          category: 'fact',
+          source: sessionId,
+          active: true,
+        },
+      },
+    }),
+  );
+
+  return {
+    root,
+    cleanup: () => fs.rmSync(root, { recursive: true, force: true }),
+  };
+}
+
+/**
+ * Create Freebuff fixture (~/.config/manicode/projects/<proj>/chats/<id>/)
+ */
+export function createFreebuffFixture(): FixtureDir {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'test-freebuff-'));
+  const chatDir = path.join(root, 'projects', 'project', 'chats', '2026-05-08T12-00-00.000Z');
+  fs.mkdirSync(chatDir, { recursive: true });
+
+  fs.writeFileSync(
+    path.join(chatDir, 'chat-meta.json'),
+    JSON.stringify({
+      messageCount: 2,
+      firstPrompt: 'Fix the authentication bug',
+      messagesSize: 300,
+      messagesMtimeMs: Date.now(),
+    }),
+  );
+  fs.writeFileSync(path.join(chatDir, 'chat-title.txt'), 'Fix auth bug');
+  fs.writeFileSync(
+    path.join(chatDir, 'run-state.json'),
+    JSON.stringify({ sessionState: { fileContext: { projectRoot: '/home/user/project', cwd: '/home/user/project' } } }),
+  );
+  fs.writeFileSync(
+    path.join(chatDir, 'chat-messages.json'),
+    JSON.stringify([
+      { id: 'u1', variant: 'user', content: 'Fix the authentication bug in login.ts' },
+      {
+        id: 'a1',
+        variant: 'ai',
+        content: '',
+        blocks: [
+          { type: 'text', text: 'I fixed the token check in login.ts.' },
+          { type: 'tool-call', toolName: 'str_replace', input: { path: 'src/login.ts' } },
+        ],
+      },
+    ]),
   );
 
   return {

@@ -151,9 +151,15 @@ function messagesFromRequests(requests: VscodeChatRequest[]): ConversationMessag
   const msgs: ConversationMessage[] = [];
   for (const req of requests) {
     const userText = req.message?.text?.trim() ?? '';
-    if (userText) msgs.push({ role: 'user', content: userText, timestamp: req.timestamp ? new Date(req.timestamp) : undefined });
+    if (userText)
+      msgs.push({ role: 'user', content: userText, timestamp: req.timestamp ? new Date(req.timestamp) : undefined });
     const assistantText = extractResponseText(req.response ?? []).trim();
-    if (assistantText) msgs.push({ role: 'assistant', content: assistantText, timestamp: req.timestamp ? new Date(req.timestamp) : undefined });
+    if (assistantText)
+      msgs.push({
+        role: 'assistant',
+        content: assistantText,
+        timestamp: req.timestamp ? new Date(req.timestamp) : undefined,
+      });
   }
   return msgs;
 }
@@ -162,9 +168,15 @@ function messagesFromTurns(turns: VscodeChatTurn[]): ConversationMessage[] {
   const msgs: ConversationMessage[] = [];
   for (const turn of turns) {
     const userText = turn.message?.text?.trim() ?? '';
-    if (userText) msgs.push({ role: 'user', content: userText, timestamp: turn.timestamp ? new Date(turn.timestamp) : undefined });
+    if (userText)
+      msgs.push({ role: 'user', content: userText, timestamp: turn.timestamp ? new Date(turn.timestamp) : undefined });
     const assistantText = extractResponseText(turn.response ?? []).trim();
-    if (assistantText) msgs.push({ role: 'assistant', content: assistantText, timestamp: turn.timestamp ? new Date(turn.timestamp) : undefined });
+    if (assistantText)
+      msgs.push({
+        role: 'assistant',
+        content: assistantText,
+        timestamp: turn.timestamp ? new Date(turn.timestamp) : undefined,
+      });
   }
   return msgs;
 }

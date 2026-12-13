@@ -27,13 +27,15 @@ import { extractCrushContext, parseCrushSessions } from './crush.js';
 import { extractCursorContext, parseCursorSessions } from './cursor.js';
 import { extractDevinContext, parseDevinSessions } from './devin.js';
 import { extractDroidContext, parseDroidSessions } from './droid.js';
+import { extractFreebuffContext, parseFreebuffSessions } from './freebuff.js';
 import { extractGeminiContext, parseGeminiSessions } from './gemini.js';
+import { extractJcodeContext, parseJcodeSessions } from './jcode.js';
 import { extractKimiContext, parseKimiSessions } from './kimi.js';
 import { extractKiroContext, parseKiroSessions } from './kiro.js';
+import { extractMistralVibeContext, parseMistralVibeSessions } from './mistral-vibe.js';
 import { extractOpenCodeContext, parseOpenCodeSessions } from './opencode.js';
 import { extractOmpContext, extractPiContext, parseOmpSessions, parsePiSessions } from './pi-family.js';
 import { extractQwenCodeContext, parseQwenCodeSessions } from './qwen-code.js';
-import { extractMistralVibeContext, parseMistralVibeSessions } from './mistral-vibe.js';
 import { extractVscodeCopilotContext, parseVscodeCopilotSessions } from './vscode-copilot.js';
 
 /**
@@ -1075,9 +1077,9 @@ register({
   binaryName: 'vibe',
   parseSessions: parseMistralVibeSessions,
   extractContext: extractMistralVibeContext,
-  nativeResumeArgs: () => [],
+  nativeResumeArgs: (s) => ['--resume', s.id],
   crossToolArgs: (prompt) => [prompt],
-  resumeCommandDisplay: () => 'vibe',
+  resumeCommandDisplay: (s) => `vibe --resume ${s.id}`,
 });
 
 // ── VS Code Copilot Chat ─────────────────────────────────────────────
@@ -1085,7 +1087,8 @@ register({
   name: 'vscode-copilot',
   label: 'VS Code Copilot',
   color: chalk.hex('#24A0ED'),
-  storagePath: '~/Library/Application Support/Code/User/workspaceStorage/ (Linux: ~/.config/Code/User/workspaceStorage/, Windows: %APPDATA%/Code/User/workspaceStorage/)',
+  storagePath:
+    '~/Library/Application Support/Code/User/workspaceStorage/ (Linux: ~/.config/Code/User/workspaceStorage/, Windows: %APPDATA%/Code/User/workspaceStorage/)',
   envVar: 'VSCODE_COPILOT_HOME',
   binaryName: 'code',
   parseSessions: parseVscodeCopilotSessions,
@@ -1093,6 +1096,37 @@ register({
   nativeResumeArgs: () => [],
   crossToolArgs: (prompt) => [prompt],
   resumeCommandDisplay: () => 'code',
+});
+
+// ── JCode ────────────────────────────────────────────────────────────
+register({
+  name: 'jcode',
+  label: 'JCode',
+  color: chalk.hex('#E11D48'),
+  storagePath: '~/.jcode/sessions/',
+  envVar: 'JCODE_HOME',
+  binaryName: 'jcode',
+  parseSessions: parseJcodeSessions,
+  extractContext: extractJcodeContext,
+  nativeResumeArgs: (s) => ['--resume', s.id],
+  crossToolArgs: (prompt) => ['run', prompt],
+  resumeCommandDisplay: (s) => `jcode --resume ${s.id}`,
+});
+
+// ── Freebuff ─────────────────────────────────────────────────────────
+register({
+  name: 'freebuff',
+  label: 'Freebuff',
+  color: chalk.hex('#10B981'),
+  storagePath: '~/.config/manicode/projects/',
+  envVar: 'MANICODE_HOME',
+  extraEnvVars: ['FREEBUFF_HOME'],
+  binaryName: 'freebuff',
+  parseSessions: parseFreebuffSessions,
+  extractContext: extractFreebuffContext,
+  nativeResumeArgs: (s) => ['--continue', s.id],
+  crossToolArgs: () => [],
+  resumeCommandDisplay: (s) => `freebuff --continue ${s.id}`,
 });
 
 // ── Completeness assertion ──────────────────────────────────────────

@@ -20,14 +20,16 @@ import {
   createCursorFixture,
   createDevinFixture,
   createDroidFixture,
+  createFreebuffFixture,
   createGeminiFixture,
+  createJcodeFixture,
   createKiloCodeFixture,
   createKimiFixture,
   createKiroFixture,
+  createMistralVibeFixture,
   createOpenCodeSqliteFixture,
   createQwenCodeFixture,
   createRooCodeFixture,
-  createMistralVibeFixture,
   createVscodeCopilotFixture,
   type FixtureDir,
 } from './fixtures/index.js';
@@ -517,6 +519,8 @@ beforeAll(() => {
   fixtures.antigravity = createAntigravityFixture();
   fixtures['qwen-code'] = createQwenCodeFixture();
   fixtures['mistral-vibe'] = createMistralVibeFixture();
+  fixtures.jcode = createJcodeFixture();
+  fixtures.freebuff = createFreebuffFixture();
   fixtures['vscode-copilot'] = createVscodeCopilotFixture();
   fixtures.crush = createCrushFixture();
   fixtures.devin = createDevinFixture();
@@ -1043,9 +1047,19 @@ beforeAll(() => {
     (req: { message?: { text?: string }; response?: Array<{ value?: string; kind?: string }>; timestamp?: number }) => {
       const msgs: ConversationMessage[] = [];
       const userText = req.message?.text?.trim() ?? '';
-      if (userText) msgs.push({ role: 'user', content: userText, timestamp: req.timestamp ? new Date(req.timestamp) : undefined });
-      const assistantText = (req.response ?? []).filter((p) => p.kind !== 'inlineReference' && typeof p.value === 'string').map((p) => p.value as string).join('').trim();
-      if (assistantText) msgs.push({ role: 'assistant', content: assistantText, timestamp: req.timestamp ? new Date(req.timestamp) : undefined });
+      if (userText)
+        msgs.push({ role: 'user', content: userText, timestamp: req.timestamp ? new Date(req.timestamp) : undefined });
+      const assistantText = (req.response ?? [])
+        .filter((p) => p.kind !== 'inlineReference' && typeof p.value === 'string')
+        .map((p) => p.value as string)
+        .join('')
+        .trim();
+      if (assistantText)
+        msgs.push({
+          role: 'assistant',
+          content: assistantText,
+          timestamp: req.timestamp ? new Date(req.timestamp) : undefined,
+        });
       return msgs;
     },
   );
@@ -1092,6 +1106,34 @@ beforeAll(() => {
     toolSummaries: [],
     markdown: generateHandoffMarkdown(mistralVibeSession, mistralVibeMsgs, [], [], []),
   };
+
+  // JCode & Freebuff
+  for (const source of ['jcode', 'freebuff'] as const) {
+    const session: UnifiedSession = {
+      id: `test-${source}-session-1`,
+      source,
+      cwd: '/home/user/project',
+      repo: 'user/project',
+      lines: 2,
+      bytes: 500,
+      createdAt: now,
+      updatedAt: now,
+      originalPath: fixtures[source].root,
+      summary: 'Fix auth bug',
+    };
+    const messages: ConversationMessage[] = [
+      { role: 'user', content: 'Fix the authentication bug in login.ts' },
+      { role: 'assistant', content: 'I found the issue in login.ts.' },
+    ];
+    contexts[source] = {
+      session,
+      recentMessages: messages,
+      filesModified: [],
+      pendingTasks: [],
+      toolSummaries: [],
+      markdown: generateHandoffMarkdown(session, messages, [], [], []),
+    };
+  }
 });
 
 afterAll(() => {

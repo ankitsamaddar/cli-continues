@@ -3,12 +3,27 @@ import * as path from 'node:path';
 import type { VerbosityConfig } from '../config/index.js';
 import { getPreset } from '../config/index.js';
 import { logger } from '../logger.js';
-import type { ConversationMessage, SessionContext, SessionParseOptions, UnifiedSession } from '../types/index.js';
+import type {
+  ConversationMessage,
+  SessionContext,
+  SessionNotes,
+  SessionParseOptions,
+  UnifiedSession,
+} from '../types/index.js';
 import { findFiles } from '../utils/fs-helpers.js';
-import { readJsonlFile, scanJsonlHead } from '../utils/jsonl.js';
+import { readJsonlFile, scanJsonlFile, scanJsonlHead } from '../utils/jsonl.js';
 import { generateHandoffMarkdown } from '../utils/markdown.js';
-import { extractRepoFromCwd, homeDir, trimMessages } from '../utils/parser-helpers.js';
-import { fetchSummary, fileSummary, grepSummary, mcpSummary, searchSummary, shellSummary, subagentSummary, SummaryCollector } from '../utils/tool-summarizer.js';
+import { cleanSummary, extractRepoFromCwd, homeDir, trimMessages } from '../utils/parser-helpers.js';
+import {
+  fetchSummary,
+  fileSummary,
+  grepSummary,
+  mcpSummary,
+  SummaryCollector,
+  searchSummary,
+  shellSummary,
+  subagentSummary,
+} from '../utils/tool-summarizer.js';
 
 function getVibeSessionsDir(): string {
   const configured = process.env.VIBE_HOME?.trim();
@@ -16,16 +31,32 @@ function getVibeSessionsDir(): string {
   return path.join(base, 'logs', 'session');
 }
 
-const VIBE_SESSIONS_DIR = getVibeSessionsDir();
-
 interface VibeMeta {
   session_id?: string;
   start_time?: string;
   end_time?: string;
   title?: string;
   environment?: { working_directory?: string };
+  origin_directory?: string;
   git_branch?: string;
-  config?: { active_model?: string };
+  config?: { active_model?: string; model_name?: string };
+}
+
+interface VibeListingSummary {
+  entry?: {
+    session_id?: string;
+    session?: {
+      id?: string;
+      title?: string;
+      preview?: string;
+      createdAt?: number;
+      updatedAt?: number;
+    };
+    metadata?: {
+      cwd?: string;
+      active_model?: string;
+    };
+  };
 }
 
 interface VibeToolCall {
@@ -37,78 +68,237 @@ interface VibeMessage {
   content?: string;
   injected?: boolean;
   tool_calls?: VibeToolCall[];
-  name?: string;
-  tool_call_id?: string;
 }
 
-function extractConversationMessages(messages: VibeMessage[]): ConversationMessage[] {
-  const result: ConversationMessage[] = [];
-  for (const msg of messages) {
-    if (msg.role !== 'user' && msg.role !== 'assistant') continue;
-    if (msg.injected) continue;
-    const text = msg.content?.trim() ?? '';
-    if (!text) continue;
-    result.push({ role: msg.role as 'user' | 'assistant', content: text });
+interface VibeJournalRecord {
+  type?: string;
+  payload?: {
+    delta?: Array<{
+      op?: string;
+      entry?: {
+        type?: string;
+        role?: string;
+        text?: string;
+        content?: string | Array<{ type?: string; text?: string }>;
+        createdAt?: number;
+        detail?: {
+          kind?: string;
+          toolName?: string;
+          input?: Record<string, unknown>;
+        };
+        state?: {
+          status?: string;
+          outputText?: string;
+        };
+      };
+    }>;
+  };
+}
+
+function normalizeVibeToolName(rawName: string): string {
+  const lower = rawName.trim().toLowerCase();
+  const dotIdx = lower.lastIndexOf('.');
+  return dotIdx >= 0 ? lower.slice(dotIdx + 1) : lower;
+}
+
+function recordVibeToolCall(
+  collector: SummaryCollector,
+  rawName: string,
+  args: Record<string, unknown>,
+  pendingTasks: string[],
+  isError?: boolean,
+): void {
+  const name = normalizeVibeToolName(rawName);
+  switch (name) {
+    case 'bash': {
+      const cmd = String(args.command ?? '').trim();
+      if (cmd) collector.add('shell', shellSummary(cmd), { isError });
+      break;
+    }
+    case 'read_file':
+    case 'read': {
+      const filePath = String(args.path ?? args.file_path ?? '').trim();
+      if (filePath) collector.add('read', fileSummary('read', filePath), { filePath, isError });
+      break;
+    }
+    case 'write_file':
+    case 'write': {
+      const filePath = String(args.path ?? args.file_path ?? '').trim();
+      if (filePath) collector.add('write', fileSummary('write', filePath), { filePath, isWrite: true, isError });
+      break;
+    }
+    case 'search_replace':
+    case 'edit': {
+      const filePath = String(args.file_path ?? args.path ?? '').trim();
+      if (filePath) collector.add('edit', fileSummary('edit', filePath), { filePath, isWrite: true, isError });
+      break;
+    }
+    case 'grep': {
+      const pattern = String(args.pattern ?? '').trim();
+      const searchPath = String(args.path ?? '').trim();
+      if (pattern) collector.add('grep', grepSummary(pattern, searchPath || undefined), { isError });
+      break;
+    }
+    case 'web_search': {
+      const query = String(args.query ?? '').trim();
+      if (query) collector.add('search', searchSummary(query), { isError });
+      break;
+    }
+    case 'web_fetch': {
+      const url = String(args.url ?? '').trim();
+      if (url) collector.add('fetch', fetchSummary(url), { isError });
+      break;
+    }
+    case 'task': {
+      const taskDesc = String(args.task ?? args.description ?? '').trim();
+      const agent = String(args.agent ?? 'explore').trim();
+      if (taskDesc) collector.add('task', subagentSummary(taskDesc.slice(0, 80), agent), { isError });
+      break;
+    }
+    case 'todo':
+    case 'todo_write':
+    case 'update_todos': {
+      const todos = Array.isArray(args.todos) ? args.todos : [];
+      for (const item of todos) {
+        if (typeof item === 'object' && item !== null) {
+          const rec = item as Record<string, unknown>;
+          const content = String(rec.content ?? rec.title ?? '').trim();
+          const status = String(rec.status ?? '').toLowerCase();
+          if (content && status !== 'completed' && status !== 'cancelled') {
+            pendingTasks.push(content);
+          }
+        }
+      }
+      break;
+    }
+    default: {
+      collector.add('mcp', mcpSummary(rawName, JSON.stringify(args).slice(0, 80)), { isError });
+      break;
+    }
   }
-  return result;
+}
+
+function extractEntryText(content: unknown): string {
+  if (typeof content === 'string') return content.trim();
+  if (!Array.isArray(content)) return '';
+  return content
+    .filter((b): b is { type?: string; text?: string } => typeof b === 'object' && b !== null)
+    .filter((b) => !b.type || b.type === 'text' || b.type === 'input_text')
+    .map((b) => (typeof b.text === 'string' ? b.text : ''))
+    .join('\n')
+    .trim();
 }
 
 export async function parseMistralVibeSessions(_options?: SessionParseOptions): Promise<UnifiedSession[]> {
-  if (!fs.existsSync(VIBE_SESSIONS_DIR)) return [];
+  const sessionsDir = getVibeSessionsDir();
+  if (!fs.existsSync(sessionsDir)) return [];
 
-  const sessionDirs = findFiles(VIBE_SESSIONS_DIR, {
+  const sessionDirs = findFiles(sessionsDir, {
     match: (entry) => entry.name === 'meta.json',
-    maxDepth: 2,
+    maxDepth: 3,
   }).map((f) => path.dirname(f));
 
   const sessions: UnifiedSession[] = [];
+  const seenIds = new Set<string>();
 
   for (const dir of sessionDirs) {
     try {
       const metaPath = path.join(dir, 'meta.json');
       const messagesPath = path.join(dir, 'messages.jsonl');
-      if (!fs.existsSync(messagesPath)) continue;
+      const journalDir = path.join(dir, 'journal');
+      const listingPath = path.join(dir, 'listing-summary.json');
 
       const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8')) as VibeMeta;
-      const stats = fs.statSync(messagesPath);
+      const id = meta.session_id ?? path.basename(dir);
+      if (seenIds.has(id)) continue;
 
-      const cwd = meta.environment?.working_directory ?? '';
-      const createdAt = new Date(meta.start_time ?? stats.birthtimeMs);
-      const updatedAt = new Date(meta.end_time ?? stats.mtimeMs);
+      if (fs.existsSync(messagesPath)) {
+        const stats = fs.statSync(messagesPath);
+        const cwd = meta.environment?.working_directory ?? meta.origin_directory ?? '';
+        const createdAt = new Date(meta.start_time ?? stats.birthtimeMs);
+        const updatedAt = new Date(meta.end_time ?? stats.mtimeMs);
 
-      // Scan only the first ~30 lines to get summary without reading the full file.
-      // meta.title is preferred; fall back to the first non-injected user message.
-      let firstUserText = '';
-      let hasConversation = false;
-      await scanJsonlHead(messagesPath, 30, (parsed) => {
-        const msg = parsed as VibeMessage;
-        if (msg.injected || (msg.role !== 'user' && msg.role !== 'assistant')) return 'continue';
-        const text = msg.content?.trim() ?? '';
-        if (!text) return 'continue';
-        hasConversation = true;
-        if (msg.role === 'user' && !firstUserText) firstUserText = text;
-        return firstUserText ? 'stop' : 'continue';
-      });
-      if (!hasConversation) continue;
+        let firstUserText = '';
+        let hasConversation = false;
+        await scanJsonlHead(messagesPath, 30, (parsed) => {
+          const msg = parsed as VibeMessage;
+          if (msg.injected || (msg.role !== 'user' && msg.role !== 'assistant')) return 'continue';
+          const text = msg.content?.trim() ?? '';
+          if (!text) return 'continue';
+          hasConversation = true;
+          if (msg.role === 'user' && !firstUserText) firstUserText = text;
+          return firstUserText ? 'stop' : 'continue';
+        });
+        if (!hasConversation) continue;
 
-      const summary =
-        (meta.title && meta.title.length > 0 ? meta.title : firstUserText).slice(0, 80).replace(/\s+/g, ' ').trim() ||
-        undefined;
+        const summary = cleanSummary(meta.title && meta.title.length > 0 ? meta.title : firstUserText) || undefined;
 
-      sessions.push({
-        id: meta.session_id ?? path.basename(dir),
-        source: 'mistral-vibe',
-        cwd,
-        repo: extractRepoFromCwd(cwd),
-        branch: meta.git_branch,
-        summary,
-        lines: 0,
-        bytes: stats.size,
-        createdAt,
-        updatedAt,
-        originalPath: dir,
-        model: meta.config?.active_model,
-      });
+        seenIds.add(id);
+        sessions.push({
+          id,
+          source: 'mistral-vibe',
+          cwd,
+          repo: extractRepoFromCwd(cwd),
+          branch: meta.git_branch,
+          summary,
+          lines: 0,
+          bytes: stats.size,
+          createdAt,
+          updatedAt,
+          originalPath: dir,
+          model: meta.config?.active_model ?? meta.config?.model_name,
+        });
+      } else if (fs.existsSync(journalDir) || fs.existsSync(listingPath)) {
+        let listing: VibeListingSummary | undefined;
+        if (fs.existsSync(listingPath)) {
+          try {
+            listing = JSON.parse(fs.readFileSync(listingPath, 'utf-8')) as VibeListingSummary;
+          } catch (err) {
+            logger.debug('mistral-vibe: invalid listing-summary.json', listingPath, err);
+          }
+        }
+
+        const journalFiles = fs.existsSync(journalDir)
+          ? fs
+              .readdirSync(journalDir)
+              .filter((f) => f.endsWith('.jsonl'))
+              .sort()
+          : [];
+        if (journalFiles.length === 0 && !listing?.entry?.session?.preview) continue;
+
+        let totalBytes = 0;
+        let latestMtime = 0;
+        for (const jf of journalFiles) {
+          const st = fs.statSync(path.join(journalDir, jf));
+          totalBytes += st.size;
+          if (st.mtimeMs > latestMtime) latestMtime = st.mtimeMs;
+        }
+
+        const metaStats = fs.statSync(metaPath);
+        const cwd = meta.environment?.working_directory ?? meta.origin_directory ?? listing?.entry?.metadata?.cwd ?? '';
+        const createdAt = new Date(meta.start_time ?? listing?.entry?.session?.createdAt ?? metaStats.birthtimeMs);
+        const updatedAt = new Date(
+          meta.end_time ?? listing?.entry?.session?.updatedAt ?? (latestMtime || metaStats.mtimeMs),
+        );
+        const rawTitle = meta.title ?? listing?.entry?.session?.title ?? listing?.entry?.session?.preview ?? '';
+        const summary = cleanSummary(rawTitle) || undefined;
+
+        seenIds.add(id);
+        sessions.push({
+          id,
+          source: 'mistral-vibe',
+          cwd,
+          repo: extractRepoFromCwd(cwd),
+          branch: meta.git_branch,
+          summary,
+          lines: 0,
+          bytes: totalBytes || metaStats.size,
+          createdAt,
+          updatedAt,
+          originalPath: dir,
+          model: meta.config?.active_model ?? meta.config?.model_name ?? listing?.entry?.metadata?.active_model,
+        });
+      }
     } catch (err) {
       logger.debug('mistral-vibe: skipping unparseable session', dir, err);
     }
@@ -117,96 +307,96 @@ export async function parseMistralVibeSessions(_options?: SessionParseOptions): 
   return sessions.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
 }
 
-export async function extractMistralVibeContext(session: UnifiedSession, config?: VerbosityConfig): Promise<SessionContext> {
+export async function extractMistralVibeContext(
+  session: UnifiedSession,
+  config?: VerbosityConfig,
+): Promise<SessionContext> {
   const resolvedConfig = config ?? getPreset('standard');
   const collector = new SummaryCollector(resolvedConfig);
 
   const messagesPath = path.join(session.originalPath, 'messages.jsonl');
-  const messages = await readJsonlFile<VibeMessage>(messagesPath);
+  const journalDir = path.join(session.originalPath, 'journal');
 
   const recentMessages: ConversationMessage[] = [];
+  const pendingTasks: string[] = [];
+  const reasoningHighlights: string[] = [];
 
-  for (const msg of messages) {
-    if (msg.injected) continue;
+  if (fs.existsSync(messagesPath)) {
+    const messages = await readJsonlFile<VibeMessage>(messagesPath);
+    for (const msg of messages) {
+      if (msg.injected) continue;
 
-    if ((msg.role === 'user' || msg.role === 'assistant') && msg.content?.trim()) {
-      recentMessages.push({ role: msg.role as 'user' | 'assistant', content: msg.content.trim() });
-    }
+      if ((msg.role === 'user' || msg.role === 'assistant') && msg.content?.trim()) {
+        recentMessages.push({ role: msg.role as 'user' | 'assistant', content: msg.content.trim() });
+      }
 
-    if (msg.role === 'assistant' && msg.tool_calls) {
-      for (const tc of msg.tool_calls) {
-        const name = tc.function?.name ?? '';
-        if (!name) continue;
-        let args: Record<string, unknown> = {};
-        try {
-          args = JSON.parse(tc.function?.arguments ?? '{}') as Record<string, unknown>;
-        } catch {
-          continue;
-        }
-
-        switch (name) {
-          case 'bash': {
-            const cmd = String(args.command ?? '').trim();
-            if (cmd) collector.add('shell', shellSummary(cmd));
-            break;
+      if (msg.role === 'assistant' && msg.tool_calls) {
+        for (const tc of msg.tool_calls) {
+          const name = tc.function?.name ?? '';
+          if (!name) continue;
+          let args: Record<string, unknown> = {};
+          try {
+            args = JSON.parse(tc.function?.arguments ?? '{}') as Record<string, unknown>;
+          } catch {
+            continue;
           }
-          case 'read_file': {
-            const filePath = String(args.path ?? '').trim();
-            if (filePath) collector.add('read', fileSummary('read', filePath), { filePath });
-            break;
-          }
-          case 'write_file': {
-            const filePath = String(args.path ?? '').trim();
-            if (filePath) collector.add('write', fileSummary('write', filePath), { filePath, isWrite: true });
-            break;
-          }
-          case 'search_replace': {
-            const filePath = String(args.file_path ?? '').trim();
-            if (filePath) collector.add('edit', fileSummary('edit', filePath), { filePath, isWrite: true });
-            break;
-          }
-          case 'grep': {
-            const pattern = String(args.pattern ?? '').trim();
-            const searchPath = String(args.path ?? '').trim();
-            if (pattern) collector.add('grep', grepSummary(pattern, searchPath || undefined));
-            break;
-          }
-          case 'web_search': {
-            const query = String(args.query ?? '').trim();
-            if (query) collector.add('search', searchSummary(query));
-            break;
-          }
-          case 'web_fetch': {
-            const url = String(args.url ?? '').trim();
-            if (url) collector.add('fetch', fetchSummary(url));
-            break;
-          }
-          case 'task': {
-            const taskDesc = String(args.task ?? '').trim();
-            const agent = String(args.agent ?? 'explore').trim();
-            if (taskDesc) collector.add('task', subagentSummary(taskDesc.slice(0, 80), agent));
-            break;
-          }
-          default: {
-            collector.add('mcp', mcpSummary(name, JSON.stringify(args).slice(0, 80)));
-            break;
-          }
+          recordVibeToolCall(collector, name, args, pendingTasks);
         }
       }
+    }
+  } else if (fs.existsSync(journalDir)) {
+    const journalFiles = fs
+      .readdirSync(journalDir)
+      .filter((f) => f.endsWith('.jsonl'))
+      .sort()
+      .map((f) => path.join(journalDir, f));
+
+    for (const jf of journalFiles) {
+      await scanJsonlFile(jf, (parsed: unknown) => {
+        const rec = parsed as VibeJournalRecord;
+        if (rec.type !== 'projection_delta' || !Array.isArray(rec.payload?.delta)) return 'continue';
+
+        for (const d of rec.payload.delta) {
+          if (d.op !== 'append_entry' || !d.entry) continue;
+          const entry = d.entry;
+
+          if (entry.type === 'message' && (entry.role === 'user' || entry.role === 'assistant')) {
+            const text = extractEntryText(entry.content);
+            if (text) {
+              recentMessages.push({
+                role: entry.role,
+                content: text,
+                timestamp: typeof entry.createdAt === 'number' ? new Date(entry.createdAt) : undefined,
+              });
+            }
+          } else if (entry.type === 'reasoning' && typeof entry.text === 'string' && entry.text.trim().length > 20) {
+            if (reasoningHighlights.length < 5) {
+              reasoningHighlights.push(entry.text.trim().slice(0, 300));
+            }
+          } else if (entry.type === 'effect' && entry.detail?.kind === 'tool' && entry.detail.toolName) {
+            const isError = entry.state?.status === 'error' || entry.state?.status === 'failed';
+            recordVibeToolCall(collector, entry.detail.toolName, entry.detail.input ?? {}, pendingTasks, isError);
+          }
+        }
+        return 'continue';
+      });
     }
   }
 
   const trimmed = trimMessages(recentMessages, resolvedConfig.recentMessages);
   const toolSummaries = collector.getSummaries();
   const filesModified = collector.getFilesModified();
+  const dedupedTasks = [...new Set(pendingTasks)].slice(0, 20);
+  const sessionNotes: SessionNotes | undefined =
+    reasoningHighlights.length > 0 ? { reasoning: reasoningHighlights } : undefined;
 
   const markdown = generateHandoffMarkdown(
     session,
     trimmed,
     filesModified,
-    [],
+    dedupedTasks,
     toolSummaries,
-    undefined,
+    sessionNotes,
     resolvedConfig,
     'inline',
   );
@@ -215,8 +405,9 @@ export async function extractMistralVibeContext(session: UnifiedSession, config?
     session,
     recentMessages: trimmed,
     filesModified,
-    pendingTasks: [],
+    pendingTasks: dedupedTasks,
     toolSummaries,
+    sessionNotes,
     markdown,
   };
 }
