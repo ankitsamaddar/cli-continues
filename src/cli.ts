@@ -25,6 +25,7 @@ import { uninstallCommand } from './commands/uninstall.js';
 import { updateCommand } from './commands/update.js';
 import { logger, setLogLevel } from './logger.js';
 import { ALL_TOOLS, adapters, SOURCE_HELP } from './parsers/registry.js';
+import { maybeScheduleAutoUpdate } from './utils/auto-update.js';
 
 function splitTailArgs(args: string[]): { commandArgs: string[]; tailArgs: string[] } {
   const separator = args.indexOf('--');
@@ -239,6 +240,7 @@ program
   .alias('upgrade')
   .description('Check for updates and upgrade continues')
   .option('--check', 'Only check for updates without installing')
+  .option('--background', 'Internal silent background update check')
   .action(async (options) => {
     await updateCommand(options, cliContext);
   });
@@ -323,6 +325,9 @@ for (const tool of ALL_TOOLS) {
       await resumeBySource(tool, parseInt(n, 10));
     });
 }
+
+// Schedule non-blocking background auto-update (at most once per 24h, standalone binaries only)
+maybeScheduleAutoUpdate(commandArgs);
 
 // Parse and run
 program.parse([process.argv[0], process.argv[1], ...commandArgs]);

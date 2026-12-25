@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import chalk from 'chalk';
+import { writeUpdateCheckState } from '../utils/auto-update.js';
 
 const REPO = 'ankitsamaddar/cli-continues';
 const RELEASES_API = `https://api.github.com/repos/${REPO}/releases/latest`;
@@ -54,11 +55,17 @@ function findLocalRepoRoot(): string | null {
 }
 
 /**
- * Check for updates and upgrade continues via local git repo, bun, or GitHub Releases.
+ * Check for updates and upgrade continues via local git repo or hosted installers.
  */
-export async function updateCommand(options: { check?: boolean }, context: { version: string }): Promise<void> {
+export async function updateCommand(
+  options: { check?: boolean; background?: boolean },
+  context: { version: string },
+): Promise<void> {
+  const silent = Boolean(options.background);
   const current = normalizeVersion(context.version);
-  console.log(chalk.gray(`Current version: v${current}`));
+  if (!silent) {
+    console.log(chalk.gray(`Current version: v${current}`));
+  }
 
   let latestTag: string | undefined;
   let releaseUrl = RELEASES_URL;
@@ -71,29 +78,41 @@ export async function updateCommand(options: { check?: boolean }, context: { ver
       const data = (await res.json()) as GitHubRelease;
       latestTag = data.tag_name;
       if (data.html_url) releaseUrl = data.html_url;
-    } else if (res.status === 404) {
+    } else if (!silent && res.status === 404) {
       console.log(chalk.yellow('No GitHub release published yet.'));
-    } else {
+    } else if (!silent) {
       console.log(chalk.yellow(`Could not check latest release (HTTP ${res.status}).`));
     }
   } catch (err) {
-    console.log(chalk.yellow(`Could not reach GitHub Releases: ${(err as Error).message}`));
+    if (!silent) {
+      console.log(chalk.yellow(`Could not reach GitHub Releases: ${(err as Error).message}`));
+    }
+    return;
   }
+
+  writeUpdateCheckState({ lastCheckedAt: Date.now(), latestTag });
 
   if (latestTag) {
     const cmp = compareVersions(latestTag, current);
     if (cmp <= 0) {
-      console.log(chalk.green(`Already up to date (latest: ${latestTag}).`));
+      if (!silent) {
+        console.log(chalk.green(`Already up to date (latest: ${latestTag}).`));
+      }
       return;
     }
-    console.log(chalk.cyan(`Update available: v${current} → ${latestTag}`));
-    console.log(chalk.gray(`Release: ${releaseUrl}`));
+    if (!silent) {
+      console.log(chalk.cyan(`Update available: v${current} → ${latestTag}`));
+      console.log(chalk.gray(`Release: ${releaseUrl}`));
+    }
+  } else if (silent) {
+    return;
   }
 
   if (options.check) return;
 
   const repoRoot = findLocalRepoRoot();
   if (repoRoot) {
+    if (silent) return;
     console.log(chalk.gray(`Updating local clone at ${repoRoot}...`));
     const commands: Array<[string, string[]]> = [
       ['git', ['pull', '--ff-only']],
@@ -113,34 +132,34 @@ export async function updateCommand(options: { check?: boolean }, context: { ver
     return;
   }
 
+  const stdio = silent ? 'ignore' : 'inherit';
+
   if (process.platform === 'win32') {
-    console.log(chalk.gray(`Updating via ${INSTALL_PS1_URL}...`));
+    if (!silent) console.log(chalk.gray(`Updating via ${INSTALL_PS1_URL}...`));
     const res = spawnSync(
       'powershell',
       ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `irm ${INSTALL_PS1_URL} | iex`],
-      { stdio: 'inherit' },
+      { stdio, windowsHide: silent },
     );
-    if (res.error || res.status !== 0) {
+    if (!silent && (res.error || res.status !== 0)) {
       console.log(
         chalk.yellow(
           `Could not auto-update. Run:\n  irm ${INSTALL_PS1_URL} | iex\nOr download manually from:\n  ${releaseUrl}`,
         ),
       );
       process.exitCode = 1;
-      return;
     }
     return;
   }
 
-  console.log(chalk.gray(`Updating via ${INSTALL_SH_URL}...`));
-  const res = spawnSync('sh', ['-c', `curl -fsSL ${INSTALL_SH_URL} | sh`], { stdio: 'inherit' });
-  if (res.error || res.status !== 0) {
+  if (!silent) console.log(chalk.gray(`Updating via ${INSTALL_SH_URL}...`));
+  const res = spawnSync('sh', ['-c', `curl -fsSL ${INSTALL_SH_URL} | sh`], { stdio });
+  if (!silent && (res.error || res.status !== 0)) {
     console.log(
       chalk.yellow(
         `Could not auto-update. Run:\n  curl -fsSL ${INSTALL_SH_URL} | sh\nOr download manually from:\n  ${releaseUrl}`,
       ),
     );
     process.exitCode = 1;
-    return;
   }
 }

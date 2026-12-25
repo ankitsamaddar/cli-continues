@@ -47,6 +47,8 @@ continues update           # update in place (alias: upgrade)
 
 For standalone binaries, `continues update` invokes the platform installer above. For a local git clone, it runs `git pull --ff-only && bun install && bun run build && bun link`.
 
+Standalone installs also check for updates automatically in the background (at most once every 24 hours, non-blocking). Set `CONTINUES_NO_AUTO_UPDATE=1` to disable. Background updates never run in CI, tests, or local git checkouts.
+
 ### Uninstall
 
 **Windows (PowerShell):**
@@ -84,27 +86,29 @@ bun link   # registers `continues` and `cont` globally
 
 ### Manual binary download
 
-Download an artifact and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/ankitsamaddar/cli-continues/releases/latest):
+Download an archive and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/ankitsamaddar/cli-continues/releases/latest):
 
-| Platform | Architecture | Artifact                    |
-|:-------- |:------------ |:--------------------------- |
-| Linux    | x86_64       | `continues-linux-x64`       |
-| Linux    | ARM64        | `continues-linux-arm64`     |
-| macOS    | x86_64       | `continues-darwin-x64`      |
-| macOS    | ARM64        | `continues-darwin-arm64`    |
-| Windows  | x86_64       | `continues-windows-x64.exe` |
+| Platform | Architecture | Archive                         |
+|:-------- |:------------ |:------------------------------- |
+| Linux    | x86_64       | `continues-linux-x64.tar.gz`    |
+| Linux    | ARM64        | `continues-linux-arm64.tar.gz`  |
+| macOS    | x86_64       | `continues-darwin-x64.tar.gz`   |
+| macOS    | ARM64        | `continues-darwin-arm64.tar.gz` |
+| Windows  | x86_64       | `continues-windows-x64.zip`     |
 
-Standalone executables bundle the Bun runtime, so no external runtime is required (each binary is roughly 141–164 MB).
+Binaries are compiled with Bun 1.5's `bun compile --trim` ahead-of-time compiler and compressed for download (Windows `.zip` is ~34 MB, down from ~156 MB raw).
 
 ```sh
-# Linux / macOS checksum verification
-grep " continues-linux-x64\$" SHA256SUMS.txt | (sha256sum -c - || shasum -a 256 -c -)
+# Linux / macOS checksum verification & extract
+grep " continues-linux-x64\.tar\.gz\$" SHA256SUMS.txt | (sha256sum -c - || shasum -a 256 -c -)
+tar -xzf continues-linux-x64.tar.gz
 ```
 
 ```powershell
-# Windows checksum verification
-Get-FileHash .\continues-windows-x64.exe -Algorithm SHA256
-Get-Content .\SHA256SUMS.txt | Select-String "continues-windows-x64.exe"
+# Windows checksum verification & extract
+Get-FileHash .\continues-windows-x64.zip -Algorithm SHA256
+Get-Content .\SHA256SUMS.txt | Select-String "continues-windows-x64.zip"
+Expand-Archive .\continues-windows-x64.zip -DestinationPath .
 ```
 
 ### Verify release provenance (optional)
@@ -112,8 +116,8 @@ Get-Content .\SHA256SUMS.txt | Select-String "continues-windows-x64.exe"
 Releases built from tags are attested with GitHub Artifact Attestations (SLSA provenance) and signed keyless with Sigstore Cosign:
 
 ```sh
-# Using GitHub CLI (verifies any downloaded binary directly)
-gh attestation verify continues-linux-x64 --repo ankitsamaddar/cli-continues
+# Using GitHub CLI (verifies any downloaded archive directly)
+gh attestation verify continues-linux-x64.tar.gz --repo ankitsamaddar/cli-continues
 
 # Using Cosign (verifies SHA256SUMS.txt without gh CLI)
 cosign verify-blob SHA256SUMS.txt \

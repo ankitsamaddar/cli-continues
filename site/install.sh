@@ -26,6 +26,7 @@ need_cmd() {
 }
 
 need_cmd curl
+need_cmd tar
 
 OS=$(uname -s | tr '[:upper:]' '[:lower:]')
 ARCH=$(uname -m)
@@ -49,7 +50,7 @@ case "$ARCH" in
     ;;
 esac
 
-ASSET="continues-${PLAT}-${CPU}"
+ASSET="continues-${PLAT}-${CPU}.tar.gz"
 
 if [ -z "$TAG" ]; then
   echo "Checking latest release for $REPO..."
@@ -117,9 +118,16 @@ if [ "$EXPECTED" != "$ACTUAL" ]; then
 fi
 echo "SHA-256 verified."
 
+echo "Extracting ${ASSET}..."
+tar -xzf "${TMP_DIR}/${ASSET}" -C "${TMP_DIR}"
+if [ ! -f "${TMP_DIR}/continues" ]; then
+  echo "Error: archive ${ASSET} did not contain 'continues'." >&2
+  exit 1
+fi
+
 mkdir -p "$INSTALL_DIR"
-chmod +x "${TMP_DIR}/${ASSET}"
-mv -f "${TMP_DIR}/${ASSET}" "$BIN_PATH"
+chmod +x "${TMP_DIR}/continues"
+mv -f "${TMP_DIR}/continues" "$BIN_PATH"
 ln -sf "$BIN_PATH" "$ALIAS_PATH"
 
 case ":${PATH}:" in

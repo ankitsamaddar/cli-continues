@@ -9,7 +9,7 @@
 $ErrorActionPreference = 'Stop'
 
 $Repo = 'ankitsamaddar/cli-continues'
-$Asset = 'continues-windows-x64.exe'
+$Asset = 'continues-windows-x64.zip'
 $InstallDir = if ($env:CONTINUES_INSTALL_DIR) { $env:CONTINUES_INSTALL_DIR } else { Join-Path $HOME '.local\bin' }
 $Force = $env:CONTINUES_FORCE -eq '1'
 
@@ -63,12 +63,14 @@ $TempDir = Join-Path ([IO.Path]::GetTempPath()) ("continues-install-" + [Guid]::
 New-Item -ItemType Directory -Force -Path $TempDir | Out-Null
 try {
   $BaseUrl = "https://github.com/$Repo/releases/download/$Tag"
-  $TmpExe = Join-Path $TempDir $Asset
+  $TmpArchive = Join-Path $TempDir $Asset
+  $TmpExtract = Join-Path $TempDir 'extract'
+  $TmpExe = Join-Path $TmpExtract 'continues.exe'
   $TmpSums = Join-Path $TempDir 'SHA256SUMS.txt'
 
   Write-Host "Downloading $Asset ($Tag)..." -ForegroundColor DarkGray
   if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
-    & curl.exe -fL --progress-bar "$BaseUrl/$Asset" -o $TmpExe
+    & curl.exe -fL --progress-bar "$BaseUrl/$Asset" -o $TmpArchive
     if ($LASTEXITCODE -ne 0) {
       throw "Failed to download $Asset (curl exited with code $LASTEXITCODE)."
     }
@@ -80,7 +82,7 @@ try {
     $PrevProgress = $ProgressPreference
     $ProgressPreference = 'Continue'
     try {
-      Invoke-WebRequest -Uri "$BaseUrl/$Asset" -OutFile $TmpExe -UseBasicParsing
+      Invoke-WebRequest -Uri "$BaseUrl/$Asset" -OutFile $TmpArchive -UseBasicParsing
       Invoke-WebRequest -Uri "$BaseUrl/SHA256SUMS.txt" -OutFile $TmpSums -UseBasicParsing
     } finally {
       $ProgressPreference = $PrevProgress
@@ -92,11 +94,18 @@ try {
     throw "Could not find SHA-256 entry for $Asset in SHA256SUMS.txt."
   }
   $ExpectedHash = ($MatchLine -split '\s+')[0].ToUpper()
-  $ActualHash = (Get-FileHash -Path $TmpExe -Algorithm SHA256).Hash.ToUpper()
+  $ActualHash = (Get-FileHash -Path $TmpArchive -Algorithm SHA256).Hash.ToUpper()
   if ($ExpectedHash -ne $ActualHash) {
     throw "SHA-256 mismatch for $Asset!`n  expected: $ExpectedHash`n  actual:   $ActualHash"
   }
   Write-Host "SHA-256 verified." -ForegroundColor Green
+
+  Write-Host "Extracting $Asset..." -ForegroundColor DarkGray
+  New-Item -ItemType Directory -Force -Path $TmpExtract | Out-Null
+  Expand-Archive -Path $TmpArchive -DestinationPath $TmpExtract -Force
+  if (-not (Test-Path $TmpExe)) {
+    throw "Archive $Asset did not contain continues.exe."
+  }
 
   New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 

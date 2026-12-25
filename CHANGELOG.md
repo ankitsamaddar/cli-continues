@@ -8,6 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.2.5] - 2026-12-25
+
+### Added
+
+- Automatic non-blocking background update check (once per 24 hours) for standalone binary installs; opt out with `CONTINUES_NO_AUTO_UPDATE=1` (never runs in CI, tests, or local git checkouts)
+- Live `curl --progress-bar` download progress in `install.ps1` and `install.sh`
+
+### Changed
+
+- Switched `.github/workflows/release.yml` to a native 5-runner matrix using `bun compile --trim --disallow-code-generation-from-strings --trim-locales en --no-compile-function-source` and compressed archives (`.tar.gz` for Linux/macOS, `.zip` for Windows), cutting Windows size from ~156.5 MB raw to ~77.3 MB exe / ~33.8 MB `.zip`
+- Updated `install.ps1` and `install.sh` to download, verify, and extract the compressed archives
+
 ## [4.2.4] - 2026-12-25
 
 ### Added
