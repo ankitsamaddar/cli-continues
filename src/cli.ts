@@ -10,7 +10,7 @@ process.on('warning', (warning) => {
 
 import { createRequire } from 'node:module';
 import * as clack from '@clack/prompts';
-import { Command } from 'commander';
+import { Command, InvalidArgumentError, Option } from 'commander';
 import { getExtraCommandArgs } from './commands/_shared.js';
 import { doctorCommand } from './commands/doctor.js';
 import { dumpCommand } from './commands/dump.js';
@@ -86,6 +86,17 @@ process.on('SIGTERM', () => {
   }
 });
 
+function parsePositiveInt(value: string): number {
+  if (!/^\d+$/.test(value)) {
+    throw new InvalidArgumentError(`Expected a positive integer, got "${value}".`);
+  }
+  const parsed = Number.parseInt(value, 10);
+  if (parsed < 1) {
+    throw new InvalidArgumentError(`Expected a positive integer (>= 1), got "${value}".`);
+  }
+  return parsed;
+}
+
 /**
  * Configure CLI program
  */
@@ -94,13 +105,14 @@ program
   .description(
     `Never lose context. Resume any AI coding session across ${ALL_TOOLS.map((t) => adapters[t].label).join(', ')}.`,
   )
-  .version(VERSION)
+  .version(VERSION, '-v, --version', 'Output the version number')
   .option('--verbose', 'Show info-level logs')
   .option('--debug', 'Show debug-level logs')
   .option('--config <path>', 'Path to .continues.yml config file')
-  .option('--preset <name>', 'Verbosity preset for inspect/dump output: minimal, standard, verbose, full', 'standard')
+  .option('--preset <name>', 'Verbosity preset (required for cross-tool handoff): minimal, standard, verbose, full')
   .option('--no-chain', 'Disable compacted-session chaining in handoff extraction')
   .helpOption('-h, --help', 'Display help for command')
+  .showSuggestionAfterError(true)
   .hook('preAction', () => {
     const opts = program.opts();
     if (opts.debug) setLogLevel('debug');
@@ -119,7 +131,7 @@ Core workflows:
   $ continues list --source claude --limit 25
   $ continues list --jsonl | jq '.source'
   $ continues resume abc123
-  $ continues resume abc123 --in gemini
+  $ continues resume abc123 --in gemini --preset standard
   $ continues scan --rebuild
 
 Inspect & export:
@@ -128,11 +140,11 @@ Inspect & export:
   $ continues dump all ./out --preset verbose
   $ continues dump claude ./out --json --limit 50
 
-Preset guide:
-  minimal  -> shortest output (token-saving / quick skim)
-  standard -> balanced default for daily usage
-  verbose  -> extra context + richer tool activity detail
-  full     -> maximum detail for handoff, debugging, and audits
+Preset guide (required for cross-tool handoff; confirms if >130k tokens):
+  minimal  -> 3 msgs, 200 chars/msg    (~1k-2k tokens, shortest / tight context)
+  standard -> 10 msgs, 500 chars/msg   (~3k-8k tokens, balanced daily handoffs)
+  verbose  -> 20 msgs, 2,000 chars/msg (~10k-25k tokens, complex debugging)
+  full     -> 50 msgs, 10,000 chars/msg (up to ~125k+ tokens, full audits)
 
 Power tips:
   - Use --all to bypass current-directory filtering in pick mode
@@ -140,9 +152,10 @@ Power tips:
   - Combine --config .continues.yml with --preset for project defaults + per-run overrides
 
 Aliases:
-  cont -> continues
-  ls   -> list
-  r    -> resume
+  cont    -> continues
+  ls      -> list
+  r       -> resume
+  upgrade -> update
 `,
   );
 
@@ -214,7 +227,8 @@ program
   .option('--no-open', 'Write the handoff file without launching the target tool')
   .option('--copy', 'Copy the handoff prompt to the clipboard')
   .option('--until <n>', 'Branch/fork by keeping only the first N extracted messages')
-  .option('--native', 'Create a brand-new native session in the target tool (opt-in)')
+  .option('--native', 'Create a brand-new native session in the target tool (default for verified writers)')
+  .option('--no-native', 'Force markdown handoff instead of automatic native session creation')
   .option('--no-tui', 'Disable interactive prompts')
   .allowUnknownOption(true)
   .allowExcessArguments(true)
@@ -240,9 +254,17 @@ program
   .alias('upgrade')
   .description('Check for updates and upgrade continues')
   .option('--check', 'Only check for updates without installing')
-  .option('--background', 'Internal silent background update check')
+  .addOption(new Option('--background', 'Internal silent background update check').hideHelp())
   .action(async (options) => {
     await updateCommand(options, cliContext);
+  });
+
+// Version subcommand
+program
+  .command('version')
+  .description('Output the version number')
+  .action(() => {
+    console.log(VERSION);
   });
 
 // Uninstall command
@@ -305,14 +327,19 @@ program
 program
   .command('inspect <session-id>')
   .description('Inspect a session and show parsing diagnostics')
-  .option('--truncate <n>', 'Compact output truncated to N chars per line', parseInt)
+  .option('--truncate <n>', 'Compact output truncated to N chars per line', parsePositiveInt)
   .option('--write-md [path]', 'Write markdown output to file')
   .action(async (sessionId: string, opts: { truncate?: number; writeMd?: string | boolean }) => {
     // Inherit --preset from global options (subcommand duplication causes Commander scoping bug)
     const globalOptions = program.opts();
     const globalPreset = globalOptions.preset as string | undefined;
     const globalChain = globalOptions.chain as boolean | undefined;
-    await inspectSession(sessionId, { ...opts, preset: globalPreset, chain: globalChain });
+    await inspectSession(sessionId, {
+      ...opts,
+      preset: globalPreset,
+      chain: globalChain,
+      configPath: globalOptions.config as string | undefined,
+    });
   });
 
 // Quick resume commands for each tool — generated from the adapter registry
@@ -322,12 +349,20 @@ for (const tool of ALL_TOOLS) {
     .command(`${tool} [n]`)
     .description(`Resume Nth newest ${adapter.label} session (default: 1)`)
     .action(async (n = '1') => {
-      await resumeBySource(tool, parseInt(n, 10));
+      if (!/^\d+$/.test(n) || Number.parseInt(n, 10) < 1) {
+        console.error(`Error: expected a positive integer session index (>= 1), got "${n}".`);
+        process.exitCode = 1;
+        return;
+      }
+      await resumeBySource(tool, Number.parseInt(n, 10));
     });
 }
 
+// Support both -v and legacy -V for version output at the top level
+const parsedArgs = commandArgs[0] === '-V' ? ['-v', ...commandArgs.slice(1)] : commandArgs;
+
 // Schedule non-blocking background auto-update (at most once per 24h, standalone binaries only)
-maybeScheduleAutoUpdate(commandArgs);
+maybeScheduleAutoUpdate(parsedArgs);
 
 // Parse and run
-program.parse([process.argv[0], process.argv[1], ...commandArgs]);
+program.parse([process.argv[0], process.argv[1], ...parsedArgs]);

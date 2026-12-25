@@ -36,6 +36,7 @@ export function writeFreebuffNativeSession(context: SessionContext): NativeWrite
   fs.mkdirSync(chatDir, { recursive: true });
 
   const title = context.session.summary || `Handoff from ${context.session.source}`;
+  let reasoningEmitted = false;
   const messages = context.recentMessages.map((msg, idx) => {
     const msgDate = msg.timestamp ?? now;
     const msgMs = msgDate.getTime() + idx;
@@ -47,11 +48,32 @@ export function writeFreebuffNativeSession(context: SessionContext): NativeWrite
         timestamp: formatClock(msgDate),
       };
     }
+    const blocks: Array<Record<string, unknown>> = [];
+    if (!reasoningEmitted && context.sessionNotes?.reasoning?.length) {
+      reasoningEmitted = true;
+      for (const thought of context.sessionNotes.reasoning) {
+        if (thought.trim()) {
+          blocks.push({ type: 'thinking', content: thought.trim() });
+        }
+      }
+    }
+    if (msg.content.trim()) {
+      blocks.push({ type: 'text', content: msg.content, textType: 'text' });
+    }
+    for (const tc of msg.toolCalls ?? []) {
+      blocks.push({
+        type: 'tool',
+        toolName: tc.name || 'unknown_tool',
+        toolCallId: tc.id || `call_${msgMs}_${crypto.randomBytes(3).toString('hex')}`,
+        input: tc.arguments ?? {},
+        ...(tc.result !== undefined ? { output: tc.result } : {}),
+      });
+    }
     return {
       id: `ai-${msgMs}-${crypto.randomBytes(6).toString('hex')}`,
       variant: 'ai',
       content: '',
-      blocks: [{ type: 'text', content: msg.content, textType: 'text' }],
+      blocks,
       timestamp: formatClock(msgDate),
       isComplete: true,
     };

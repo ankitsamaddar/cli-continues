@@ -67,8 +67,10 @@ export function maybeScheduleAutoUpdate(commandArgs: string[]): void {
     firstArg === 'update' ||
     firstArg === 'upgrade' ||
     firstArg === 'uninstall' ||
+    firstArg === 'version' ||
     commandArgs.includes('--background') ||
     commandArgs.includes('--version') ||
+    commandArgs.includes('-v') ||
     commandArgs.includes('-V') ||
     commandArgs.includes('--help') ||
     commandArgs.includes('-h')
@@ -77,6 +79,12 @@ export function maybeScheduleAutoUpdate(commandArgs: string[]): void {
   }
 
   if (isLocalRepoCheckout()) return;
+
+  // Never spawn `bun update` or `node update` if invoked via a runtime binary directly.
+  const execBase = path.basename(process.execPath).toLowerCase();
+  if (execBase === 'bun' || execBase === 'bun.exe' || execBase === 'node' || execBase === 'node.exe') {
+    return;
+  }
 
   const state = readUpdateCheckState();
   const now = Date.now();

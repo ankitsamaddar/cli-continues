@@ -1,13 +1,14 @@
 import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import * as clack from '@clack/prompts';
 import type { VerbosityConfig } from '../config/index.js';
 import { getPreset, loadConfig } from '../config/index.js';
 import { ToolNotAvailableError, UnknownSourceError } from '../errors.js';
 import { logger } from '../logger.js';
 import { ALL_TOOLS, adapters } from '../parsers/registry.js';
 import type { SessionContext, SessionSource, UnifiedSession } from '../types/index.js';
-import { hasNativeWriter, writeNativeSession } from '../writers/index.js';
+import { hasNativeWriter, isVerifiedNativeWriter, writeNativeSession } from '../writers/index.js';
 import {
   type ForwardResolution,
   formatForwardArgs,
@@ -19,6 +20,12 @@ import { extractContext, saveContext } from './index.js';
 import { getSourceLabels, safePath } from './markdown.js';
 import { IS_WINDOWS, WHICH_CMD } from './platform.js';
 
+export const CONTEXT_CONFIRM_THRESHOLD = 130_000;
+
+export function estimateTokens(text: string): number {
+  return Math.ceil(text.length / 4);
+}
+
 export interface HandoffContextOptions {
   preset?: string;
   configPath?: string;
@@ -28,6 +35,7 @@ export interface HandoffContextOptions {
   copy?: boolean;
   until?: number;
   native?: boolean;
+  isTTY?: boolean;
 }
 
 /**
@@ -191,13 +199,41 @@ export async function crossToolResume(
     context.markdown = `${context.markdown}\n\n${gitSnapshot}\n`;
   }
 
-  if (contextOptions?.native) {
+  const estimatedTokens = estimateTokens(context.markdown);
+  const pct = ((estimatedTokens / CONTEXT_CONFIRM_THRESHOLD) * 100).toFixed(1);
+  if (!contextOptions?.debugPrompt) {
+    const presetLabel = contextOptions?.preset ? `, preset: ${contextOptions.preset}` : '';
+    console.log(`Context usage: ~${estimatedTokens.toLocaleString()} tokens (${pct}% of 130k window${presetLabel})`);
+    if (estimatedTokens > CONTEXT_CONFIRM_THRESHOLD) {
+      const interactive = contextOptions?.isTTY ?? Boolean(process.stdout.isTTY);
+      if (!interactive) {
+        console.error(
+          `Error: Estimated handoff context (~${estimatedTokens.toLocaleString()} tokens) exceeds 130k context window. Re-run with a smaller --preset (e.g. standard or verbose).`,
+        );
+        process.exitCode = 1;
+        return;
+      }
+      const proceed = await clack.confirm({
+        message: `Estimated handoff context (~${estimatedTokens.toLocaleString()} tokens) exceeds 130k context window. Continue anyway?`,
+        initialValue: false,
+      });
+      if (clack.isCancel(proceed) || !proceed) {
+        console.log('Cancelled.');
+        return;
+      }
+    }
+  }
+
+  const useNative =
+    !contextOptions?.debugPrompt &&
+    (contextOptions?.native === true || (contextOptions?.native !== false && isVerifiedNativeWriter(target)));
+  if (useNative) {
     if (hasNativeWriter(target)) {
       const created = writeNativeSession(target, context);
       if (created) {
         console.log(`Created native ${adapter.label} session: ${created.id}`);
         console.log(`  Path: ${created.path}`);
-        if (contextOptions.noOpen) return;
+        if (contextOptions?.noOpen) return;
         const binaryName = await requireToolBinaryName(target);
         const nativeSession: UnifiedSession = {
           ...session,

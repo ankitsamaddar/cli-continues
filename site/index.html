@@ -223,14 +223,14 @@ bun link   # registers `continues` and `cont` globally</code></pre>
       <section id="commands">
         <h2>Commands</h2>
         <div class="code-block">
-          <div class="code-bar"><span>sh</span><button type="button" class="copy-btn" data-copy="continues&#10;continues list&#10;continues list -q auth --all&#10;continues doctor&#10;continues resume abc123 --in gemini&#10;continues resume abc123 --in jcode --native&#10;continues resume abc123 --in codex --debug-prompt">Copy</button></div>
+          <div class="code-bar"><span>sh</span><button type="button" class="copy-btn" data-copy="continues&#10;continues list&#10;continues list -q auth --all&#10;continues doctor&#10;continues resume abc123 --in gemini --preset standard&#10;continues resume abc123 --in jcode --preset standard --native&#10;continues resume abc123 --in codex --debug-prompt">Copy</button></div>
           <pre><code>continues                                      # interactive picker
 continues list                                 # current directory sessions
 continues list -q auth --all                   # global keyword search
 continues doctor                               # verify installed CLIs and paths
-continues resume abc123 --in gemini            # markdown handoff
-continues resume abc123 --in jcode --native    # brand-new native session (16 targets)
-continues resume abc123 --in gemini --until 8 --copy --no-open
+continues resume abc123 --in gemini --preset standard            # markdown handoff
+continues resume abc123 --in jcode --preset standard --native    # native session (22 targets)
+continues resume abc123 --in gemini --preset standard --until 8 --copy --no-open
 continues resume abc123 --in codex --debug-prompt
 continues inspect abc123 --preset full         # inspect parsed context
 continues dump all ./sessions                  # bulk export markdown (--json for JSON)
@@ -239,10 +239,12 @@ continues update --check                       # check for newer release
 continues uninstall                            # remove binary and alias</code></pre>
         </div>
         <p class="muted">
-          Native writers (16): <code>claude</code>, <code>codex</code>, <code>copilot</code>, <code>opencode</code>,
+          Native writers (22): <code>claude</code>, <code>codex</code>, <code>copilot</code>, <code>opencode</code>,
           <code>cursor</code>, <code>kilo-code</code>, <code>antigravity</code>, <code>kimi</code>, <code>qwen-code</code>,
           <code>pi</code>, <code>omp</code>, <code>devin</code>, <code>mistral-vibe</code>, <code>jcode</code>,
-          <code>agentty</code>/<code>xibe</code>, and <code>freebuff</code>.
+          <code>agentty</code>/<code>xibe</code>, <code>freebuff</code>, <code>grok</code>, <code>hermes</code>,
+          <code>mastracode</code>, <code>muse</code>, <code>openhands</code>, and <code>zcode</code>.
+          Cross-tool handoffs require <code>--preset &lt;minimal|standard|verbose|full&gt;</code>, print estimated context usage, and ask for confirmation above 130k tokens.
         </p>
       </section>
 

@@ -17,7 +17,7 @@ export function encodeClaudeProjectDir(cwd: string): string {
 
 /**
  * Create a brand-new Claude Code JSONL transcript under $CLAUDE_CONFIG_DIR/projects/<encoded-cwd>/<uuid>.jsonl.
- * Schema aligned with xhluca/session-migrate (Claude Code 2.1.x). Never modifies existing sessions.
+ * Claude Code 2.1.x JSONL session schema. Never modifies existing sessions.
  */
 export function writeClaudeNativeSession(context: SessionContext): NativeWriteResult {
   const cwd = path.resolve(context.session.cwd || process.cwd());

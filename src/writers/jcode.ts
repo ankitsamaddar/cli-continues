@@ -31,12 +31,64 @@ export function writeJcodeNativeSession(context: SessionContext): NativeWriteRes
   const title = context.session.summary || `Handoff from ${context.session.source}`;
   const workingDir = context.session.cwd || process.cwd();
 
-  const messages = context.recentMessages.map((msg, idx) => ({
-    id: `message_${ts}_${idx}`,
-    role: msg.role,
-    content: [{ type: 'text', text: msg.content }],
-    timestamp: msg.timestamp ? msg.timestamp.toISOString() : nowIso,
-  }));
+  let reasoningEmitted = false;
+  const messages: Array<Record<string, unknown>> = [];
+
+  for (let idx = 0; idx < context.recentMessages.length; idx += 1) {
+    const msg = context.recentMessages[idx];
+    const timestamp = msg.timestamp ? msg.timestamp.toISOString() : nowIso;
+    const content: Array<Record<string, unknown>> = [];
+
+    if (msg.role === 'assistant' && !reasoningEmitted && context.sessionNotes?.reasoning?.length) {
+      reasoningEmitted = true;
+      for (const thought of context.sessionNotes.reasoning) {
+        if (thought.trim()) {
+          content.push({ type: 'reasoning', text: thought.trim() });
+        }
+      }
+    }
+
+    if (msg.content.trim()) {
+      content.push({ type: 'text', text: msg.content });
+    }
+
+    const toolResults: Array<Record<string, unknown>> = [];
+    if (msg.role === 'assistant') {
+      for (const tc of msg.toolCalls ?? []) {
+        const callId = tc.id || `call_${ts}_${idx}_${crypto.randomBytes(3).toString('hex')}`;
+        content.push({
+          type: 'tool_use',
+          id: callId,
+          name: tc.name || 'unknown_tool',
+          input: tc.arguments ?? {},
+        });
+        if (tc.result !== undefined) {
+          toolResults.push({
+            type: 'tool_result',
+            tool_use_id: callId,
+            content: tc.result,
+            is_error: tc.success === false,
+          });
+        }
+      }
+    }
+
+    messages.push({
+      id: `message_${ts}_${idx}`,
+      role: msg.role,
+      content,
+      timestamp,
+    });
+
+    if (toolResults.length > 0) {
+      messages.push({
+        id: `message_${ts}_${idx}_results`,
+        role: 'user',
+        content: toolResults,
+        timestamp,
+      });
+    }
+  }
 
   const sessionObj = {
     id,
@@ -65,6 +117,17 @@ export function writeJcodeNativeSession(context: SessionContext): NativeWriteRes
 
   const filePath = path.join(sessionsDir, `${id}.json`);
   fs.writeFileSync(filePath, JSON.stringify(sessionObj, null, 2), { encoding: 'utf-8', flag: 'wx' });
+
+  const compactSummary = context.sessionNotes?.compactSummary?.trim();
+  if (compactSummary) {
+    const todosDir = path.join(root, 'todos');
+    fs.mkdirSync(todosDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(todosDir, `${id}-plan.json`),
+      JSON.stringify({ title: 'Imported Summary', user_intention: compactSummary }, null, 2),
+      { encoding: 'utf-8', flag: 'wx' },
+    );
+  }
 
   return { id, path: filePath };
 }

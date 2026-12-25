@@ -100,7 +100,7 @@ describe('amp parser hardening', () => {
       '2026-04-15T10:00:03.000Z',
     ]);
     expect(context.sessionNotes?.tokenUsage).toEqual({ input: 12, output: 8 });
-    expect(context.markdown).toContain('~/amp-project');
+    expect(context.markdown.replaceAll('\\', '/')).toContain('~/amp-project');
     expect(context.markdown).not.toContain('installationID');
     expect(context.markdown).not.toContain('deviceFingerprint');
   });

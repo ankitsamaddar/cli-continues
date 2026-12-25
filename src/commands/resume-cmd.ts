@@ -1,12 +1,40 @@
 import * as clack from '@clack/prompts';
 import chalk from 'chalk';
 import ora from 'ora';
+import { getPreset, type PresetName } from '../config/index.js';
 import { formatSessionColored } from '../display/format.js';
 import { isSessionSource, type SessionSource, TOOL_NAMES } from '../types/index.js';
 import type { HandoffForwardingOptions } from '../utils/forward-flags.js';
 import { findSession, formatSession, getAllSessions } from '../utils/index.js';
 import { enterSessionDir, getResumeCommand, resolveCrossToolForwarding, resume } from '../utils/resume.js';
 import { selectTargetTool, showForwardingWarnings } from './_shared.js';
+
+const VALID_PRESETS: readonly PresetName[] = ['minimal', 'standard', 'verbose', 'full'];
+
+const PRESET_GUIDE: Record<PresetName, { typical: string; bestFor: string }> = {
+  minimal: { typical: '~1k-2k tokens', bestFor: 'Quick skim / tight context' },
+  standard: { typical: '~3k-8k tokens', bestFor: 'Balanced daily handoffs' },
+  verbose: { typical: '~10k-25k tokens', bestFor: 'Complex debugging / richer tool output' },
+  full: { typical: 'up to ~125k+ tokens', bestFor: 'Full context / audits (confirms if >130k)' },
+};
+
+export function printPresetTable(): void {
+  console.log('\nAvailable presets:\n');
+  console.log(
+    '| Preset   | Messages | Max Chars/Msg | Typical Size        | Best For                                |',
+  );
+  console.log(
+    '| :------- | :------: | :-----------: | :------------------ | :-------------------------------------- |',
+  );
+  for (const name of VALID_PRESETS) {
+    const cfg = getPreset(name);
+    const guide = PRESET_GUIDE[name];
+    console.log(
+      `| ${name.padEnd(8)} | ${String(cfg.recentMessages).padStart(8)} | ${cfg.maxMessageChars.toLocaleString().padStart(13)} | ${guide.typical.padEnd(19)} | ${guide.bestFor.padEnd(39)} |`,
+    );
+  }
+  console.log('\nExample: continues resume <id> --in <tool> --preset standard\n');
+}
 
 /**
  * Resume a specific session by ID
@@ -72,6 +100,16 @@ export async function resumeCommand(
 
     const target: SessionSource | undefined = options.in && isSessionSource(options.in) ? options.in : undefined;
     const mode = options.reference ? ('reference' as const) : ('inline' as const);
+    let until: number | undefined;
+    if (options.until !== undefined) {
+      if (!/^\d+$/.test(options.until) || Number.parseInt(options.until, 10) < 1) {
+        console.error(chalk.red('Error:'), `--until must be a positive integer, got "${options.until}".`);
+        process.exitCode = 1;
+        return;
+      }
+      until = Number.parseInt(options.until, 10);
+    }
+
     const contextOptions = {
       preset: options.preset,
       configPath: options.configPath,
@@ -79,8 +117,26 @@ export async function resumeCommand(
       debugPrompt: options.debugPrompt,
       noOpen: options.open === false || options.noOpen === true,
       copy: options.copy,
-      until: options.until ? Number.parseInt(options.until, 10) || undefined : undefined,
+      until,
       native: options.native,
+      isTTY: context.isTTY && !noTui,
+    };
+
+    const requirePresetFor = (candidateTarget: SessionSource | undefined): boolean => {
+      if (!candidateTarget || candidateTarget === session.source || options.debugPrompt) return true;
+      if (!options.preset) {
+        console.error(chalk.red('Error:'), '--preset <name> is required for cross-tool handoff.');
+        printPresetTable();
+        process.exitCode = 1;
+        return false;
+      }
+      if (!VALID_PRESETS.includes(options.preset as PresetName)) {
+        console.error(chalk.red('Error:'), `Invalid preset "${options.preset}".`);
+        printPresetTable();
+        process.exitCode = 1;
+        return false;
+      }
+      return true;
     };
 
     if (options.debugPrompt && !target) {
@@ -96,6 +152,7 @@ export async function resumeCommand(
 
     // In non-interactive mode, just resume directly
     if (!context.isTTY || noTui) {
+      if (!requirePresetFor(target)) return;
       const effectiveForwarding = forwardingFor(target);
       if (target && effectiveForwarding) {
         const resolved = resolveCrossToolForwarding(target, effectiveForwarding);
@@ -122,6 +179,7 @@ export async function resumeCommand(
 
       const selectedTarget = await selectTargetTool(session);
       if (!selectedTarget) return;
+      if (!requirePresetFor(selectedTarget)) return;
 
       const effectiveForwarding = forwardingFor(selectedTarget);
       if (effectiveForwarding) {
@@ -137,6 +195,7 @@ export async function resumeCommand(
       enterSessionDir(session);
       await resume(session, selectedTarget, mode, effectiveForwarding, contextOptions);
     } else {
+      if (!requirePresetFor(target)) return;
       // Target specified, just resume
       const effectiveForwarding = forwardingFor(target);
       if (target && effectiveForwarding) {

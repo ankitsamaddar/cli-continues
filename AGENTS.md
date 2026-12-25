@@ -4,10 +4,12 @@ Agent behavior instructions for `continues` — the cross-tool AI session handof
 
 ## Workflow
 
+- **Branching**: never make or commit changes directly on `main`. Always create a separate feature/fix branch, commit changes there, open a pull request, and merge it into `main`.
 - **Package manager**: use `bun` exclusively (`bun install`, `bun run`, `bun link`). Do not add `pnpm` tooling or lockfiles.
 - **Before any commit**: run `bun run check` (`bun run lint && bun run build`). Fix all Biome errors; warnings are advisory.
 - **After changing a parser or fixture**: run `bun run test` (Vitest) and confirm all tests pass. Do not commit with failing tests.
 - **After adding a new tool**: run `bun run link` to test the global `continues` / `cont` binary locally.
+- **Native writer verification**: whenever you add a new CLI that is installed locally, or touch an installed CLI that is not yet in `VERIFIED_NATIVE_WRITERS` (`src/writers/index.ts`), ask/remind to update/upgrade the target CLI to its latest version first, then run `bun run scripts/test-native-writers.ts` to create a synthetic native session (text + tool call + reasoning + compaction), verify it opens cleanly in the real CLI, promote it to `VERIFIED_NATIVE_WRITERS` only after live confirmation, update `docs/native-modality-evidence.md`, and clean up with `bun run scripts/clean-native-tests.ts`.
 - **Before creating/pushing any `v*` tag**: update `CHANGELOG.md` (Keep a Changelog format) with the new version section, bump `package.json` `version`, and run `bun run check`. Pushing a `v*` tag triggers `.github/workflows/release.yml`; docs-only changes under `site/**` pushed to `main` deploy automatically via `.github/workflows/pages.yml` and do **not** require a new version or tag.
 - **Never run** `bun run test:watch`, `e2e-conversions.test.ts`, `real-e2e-full.ts`, or `stress-test.ts` in CI — these require live session files on the developer's machine.
 
@@ -20,7 +22,7 @@ Agent behavior instructions for `continues` — the cross-tool AI session handof
 - **Error types**: throw typed errors from `src/errors.ts` on user-facing paths, not bare `new Error()`.
 - **Tool activity**: use `SummaryCollector` from `src/utils/tool-summarizer.ts` in every parser. Do not build `ToolUsageSummary[]` arrays manually.
 - **JSONL**: use the shared streaming helpers in `src/utils/jsonl.ts`, never `fs.readFileSync` + `split('\n')`.
-- **SQLite** (OpenCode, Crush parsers): use built-in `node:sqlite` — do not add third-party SQLite dependencies.
+- **SQLite** (OpenCode, Crush, Devin, Hermes, MastraCode, ZCode, Antigravity CLI parsers/writers): use built-in `node:sqlite` — do not add third-party SQLite dependencies.
 - **Biome rules in force**: `noEmptyBlockStatements` (error), `noUnusedImports` (error), `useConst` (error). Empty `catch {}` blocks fail the linter; use `catch (err) { logger.debug(...) }` instead.
 
 ## Adding a New Tool — Checklist

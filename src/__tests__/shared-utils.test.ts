@@ -1112,7 +1112,7 @@ describe('generateHandoffMarkdown battle-test rendering', () => {
     const siblingPath = `${home}-sibling/project/file.ts`;
 
     expect(safePath(home)).toBe('~');
-    expect(safePath(childPath)).toBe('~/project/file.ts');
+    expect(safePath(childPath).replaceAll('\\', '/')).toBe('~/project/file.ts');
     expect(safePath(siblingPath)).toBe(siblingPath);
   });
 
@@ -1143,9 +1143,10 @@ describe('generateHandoffMarkdown battle-test rendering', () => {
       getPreset('standard'),
     );
 
-    expect(markdown).toContain('~/.codex/sessions/rollout.jsonl');
-    expect(markdown).toContain('`./src/render.ts`');
-    expect(markdown).toContain('`~/.codex/config.toml`');
+    const normalizedMarkdown = markdown.replaceAll('\\', '/');
+    expect(normalizedMarkdown).toContain('~/.codex/sessions/rollout.jsonl');
+    expect(normalizedMarkdown).toContain('`./src/render.ts`');
+    expect(normalizedMarkdown).toContain('`~/.codex/config.toml`');
     expect(markdown).toContain('2026-04-15 10:00:24 UTC');
     expect(markdown).toContain('| **Active Time** | 25 sec |');
     expect(markdown).toContain('SENTINEL_FINAL_STATE');

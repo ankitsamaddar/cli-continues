@@ -17,6 +17,13 @@ export async function resumeBySource(source: SessionSource, n: number): Promise<
     }
 
     const index = Math.max(0, Math.min(n - 1, sessions.length - 1));
+    if (n > sessions.length) {
+      console.log(
+        chalk.yellow(
+          `Only ${sessions.length} ${source} session${sessions.length === 1 ? '' : 's'} found; resuming #${index + 1} instead of #${n}.`,
+        ),
+      );
+    }
     const session = sessions[index];
 
     console.log(chalk.gray(`Resuming ${source} session #${index + 1}:`));

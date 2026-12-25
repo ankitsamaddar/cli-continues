@@ -39,13 +39,30 @@ export function writeAgenttyNativeSession(context: SessionContext): NativeWriteR
   const offsets: bigint[] = [];
   let offset = 0n;
 
+  let reasoningEmitted = false;
   for (const msg of context.recentMessages) {
-    const lineObj = {
+    let reasoningSummary: string | undefined;
+    if (msg.role === 'assistant' && !reasoningEmitted && context.sessionNotes?.reasoning?.length) {
+      reasoningEmitted = true;
+      reasoningSummary = context.sessionNotes.reasoning.join('\n').trim();
+    }
+    const toolCalls =
+      msg.role === 'assistant' && msg.toolCalls?.length
+        ? msg.toolCalls.map((tc) => ({
+            id: tc.id || crypto.randomBytes(6).toString('hex'),
+            name: tc.name || 'unknown_tool',
+            args: tc.arguments ?? {},
+            ...(tc.result !== undefined ? { output: tc.result } : {}),
+            status: tc.success === false ? 'error' : 'completed',
+          }))
+        : [];
+    const lineObj: Record<string, unknown> = {
       id: crypto.randomBytes(8).toString('hex'),
       role: msg.role,
       text: msg.content,
       timestamp: msg.timestamp ? Math.floor(msg.timestamp.getTime() / 1000) : nowSec,
-      tool_calls: [],
+      tool_calls: toolCalls,
+      ...(reasoningSummary ? { reasoning_summary: reasoningSummary } : {}),
     };
     const serialized = `${JSON.stringify(lineObj)}\n`;
     offsets.push(offset);

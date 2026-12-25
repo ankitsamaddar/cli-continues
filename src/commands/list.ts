@@ -46,7 +46,12 @@ export async function listCommand(
 
     if (spinner) spinner.stop();
 
-    const limit = parseInt(options.limit, 10);
+    const limit = Number.parseInt(options.limit, 10);
+    if (!Number.isFinite(limit) || limit < 1) {
+      console.error(`Error: --limit must be a positive integer, got "${options.limit}".`);
+      process.exitCode = 1;
+      return;
+    }
     const displaySessions = sessions.slice(0, limit);
 
     if (options.json) {

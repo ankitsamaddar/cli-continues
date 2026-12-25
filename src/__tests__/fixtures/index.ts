@@ -1679,3 +1679,115 @@ export function createAgenttyFixture(): FixtureDir {
     cleanup: () => fs.rmSync(root, { recursive: true, force: true }),
   };
 }
+
+/**
+ * Create Grok fixture ($GROK_HOME/sessions/<encoded-cwd>/<uuid>/{summary.json,updates.jsonl})
+ */
+export function createGrokFixture(): FixtureDir {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'test-grok-'));
+  const sessionId = '11111111-1111-4111-8111-111111111111';
+  const cwd = '/home/user/project';
+  const dir = path.join(root, 'sessions', encodeURIComponent(cwd), sessionId);
+  fs.mkdirSync(dir, { recursive: true });
+  const nowSec = Math.floor(Date.now() / 1000);
+  fs.writeFileSync(
+    path.join(dir, 'summary.json'),
+    JSON.stringify({ session_id: sessionId, title: 'Fix auth bug', cwd, created_at: nowSec - 60, updated_at: nowSec }),
+  );
+  fs.writeFileSync(
+    path.join(dir, 'updates.jsonl'),
+    `${[
+      JSON.stringify({
+        timestamp: nowSec - 60,
+        method: 'session/update',
+        params: {
+          sessionId,
+          update: { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'Fix login.ts' } },
+        },
+      }),
+      JSON.stringify({
+        timestamp: nowSec,
+        method: 'session/update',
+        params: {
+          sessionId,
+          update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Fixed login.ts.' } },
+        },
+      }),
+    ].join('\n')}\n`,
+  );
+  return { root, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) };
+}
+
+/**
+ * Create Hermes fixture ($HERMES_HOME/state.db)
+ */
+export function createHermesFixture(): FixtureDir {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'test-hermes-'));
+  return { root, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) };
+}
+
+/**
+ * Create MastraCode fixture ($MASTRA_APP_DATA_DIR/mastra.db)
+ */
+export function createMastraCodeFixture(): FixtureDir {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'test-mastracode-'));
+  return { root, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) };
+}
+
+/**
+ * Create Muse fixture ($XDG_DATA_HOME/muse/sessions/YYYY/MM/DD/<uuid>/session.jsonl)
+ */
+export function createMuseFixture(): FixtureDir {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'test-muse-'));
+  const id = '22222222-2222-4222-8222-222222222222';
+  const dir = path.join(root, 'muse', 'sessions', '2026', '12', '26', id);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'session.jsonl'),
+    `${[
+      JSON.stringify({
+        type: 'runtime.session.metadata',
+        session_id: id,
+        payload: { cwd: '/home/user/project', title: 'Fix auth bug' },
+      }),
+      JSON.stringify({
+        type: 'runtime.user_intent.accepted',
+        session_id: id,
+        payload: { refill_blocks: [{ kind: 'text', text: 'Fix login.ts' }] },
+      }),
+      JSON.stringify({
+        type: 'runtime.session',
+        session_id: id,
+        payload: { event: { kind: 'assistant', text: 'Fixed login.ts.' } },
+      }),
+    ].join('\n')}\n`,
+  );
+  return { root, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) };
+}
+
+/**
+ * Create OpenHands fixture ($OPENHANDS_CONVERSATIONS_DIR/<uuid>/events/)
+ */
+export function createOpenHandsFixture(): FixtureDir {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'test-openhands-'));
+  const id = '33333333-3333-4333-8333-333333333333';
+  const eventsDir = path.join(root, id, 'events');
+  fs.mkdirSync(eventsDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(eventsDir, 'event-00000-00000000-0000-4000-8000-000000000001.json'),
+    JSON.stringify({
+      kind: 'MessageEvent',
+      source: 'user',
+      llm_message: { role: 'user', content: [{ type: 'text', text: 'Fix login.ts' }] },
+    }),
+  );
+  return { root, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) };
+}
+
+/**
+ * Create ZCode fixture ($ZCODE_HOME/cli/db/db.sqlite)
+ */
+export function createZcodeFixture(): FixtureDir {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'test-zcode-'));
+  return { root, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) };
+}

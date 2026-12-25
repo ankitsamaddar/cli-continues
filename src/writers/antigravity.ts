@@ -56,8 +56,8 @@ function openSqliteSync(dbPath: string): {
 /**
  * Create a brand-new standalone Antigravity CLI conversation SQLite DB
  * under $ANTIGRAVITY_CLI_HOME/conversations/<uuid>.db.
- * Schema & protobuf wire encoding aligned with xhluca/session-migrate (1.1.16 / 1.4.12).
- * Never modifies conversation_summaries.db or any existing conversation.
+ * Schema & protobuf wire encoding for Antigravity CLI 1.6.x.
+ * Inserts the new conversation's summary row into conversation_summaries.db (INSERT only; never modifies existing rows).
  */
 export function writeAntigravityNativeSession(context: SessionContext): NativeWriteResult {
   const conversationsDir = getAntigravityCliConversationsDir();
@@ -75,6 +75,7 @@ export function writeAntigravityNativeSession(context: SessionContext): NativeWr
   const db = openSqliteSync(dbPath);
   try {
     db.exec(`
+      PRAGMA user_version = 1;
       CREATE TABLE trajectory_meta (
         trajectory_id text, cascade_id text, trajectory_type integer, source integer,
         PRIMARY KEY (trajectory_id)
@@ -108,15 +109,7 @@ export function writeAntigravityNativeSession(context: SessionContext): NativeWr
     );
 
     let idx = 0;
-    for (const msg of context.recentMessages) {
-      if (!msg.content.trim()) continue;
-      const isUser = msg.role === 'user';
-      const stepType = isUser ? 14 : 15;
-      const payloadField = isUser ? 19 : 20;
-      const nativePayload = isUser
-        ? fieldText(2, msg.content)
-        : Buffer.concat([fieldText(1, msg.content), fieldText(6, crypto.randomUUID())]);
-
+    const emitStep = (stepType: number, payloadField: number, nativePayload: Buffer): void => {
       const ref = Buffer.concat([fieldText(1, trajectoryId), fieldVarint(2, idx), fieldText(4, conversationId)]);
       const metadata = fieldBytes(20, ref);
       const outer = Buffer.concat([
@@ -125,16 +118,176 @@ export function writeAntigravityNativeSession(context: SessionContext): NativeWr
         fieldBytes(5, metadata),
         fieldBytes(payloadField, nativePayload),
       ]);
-
       insertStep.run(idx, stepType, 3, metadata, outer);
       idx += 1;
+    };
+
+    const compactSummary = context.sessionNotes?.compactSummary?.trim();
+    if (compactSummary) {
+      emitStep(14, 19, fieldText(2, `[Imported conversation summary]\n${compactSummary}`));
+    }
+
+    let reasoningEmitted = false;
+    for (const msg of context.recentMessages) {
+      if (msg.role === 'user') {
+        if (!msg.content.trim()) continue;
+        emitStep(14, 19, fieldText(2, msg.content));
+        continue;
+      }
+
+      let thinkingText = '';
+      if (!reasoningEmitted && context.sessionNotes?.reasoning?.length) {
+        reasoningEmitted = true;
+        thinkingText = context.sessionNotes.reasoning.join('\n').trim();
+      }
+      const toolCalls = msg.toolCalls ?? [];
+      if (!msg.content.trim() && !thinkingText && toolCalls.length === 0) continue;
+
+      const parts: Buffer[] = [];
+      if (msg.content.trim()) parts.push(fieldText(1, msg.content));
+      if (thinkingText) parts.push(fieldText(3, thinkingText));
+      parts.push(fieldText(6, crypto.randomUUID()));
+      for (const tc of toolCalls) {
+        const callId = tc.id || `call_${crypto.randomBytes(6).toString('hex')}`;
+        const toolEntry = Buffer.concat([
+          fieldText(1, callId),
+          fieldText(2, tc.name || 'unknown_tool'),
+          fieldText(3, JSON.stringify(tc.arguments ?? {})),
+        ]);
+        parts.push(fieldBytes(7, toolEntry));
+      }
+      emitStep(15, 20, Buffer.concat(parts));
+
+      for (const tc of toolCalls) {
+        if (tc.result === undefined) continue;
+        const genericParts: Buffer[] = [];
+        for (const [k, v] of Object.entries(tc.arguments ?? {})) {
+          genericParts.push(
+            fieldBytes(
+              1,
+              Buffer.concat([fieldText(1, k), fieldText(2, typeof v === 'string' ? v : JSON.stringify(v))]),
+            ),
+          );
+        }
+        genericParts.push(fieldBytes(2, fieldText(1, tc.result)));
+        emitStep(132, 140, Buffer.concat(genericParts));
+      }
     }
 
     const cwd = path.resolve(context.session.cwd || process.cwd());
-    const trajMeta = Buffer.concat([fieldText(1, conversationId), fieldText(2, `file://${cwd.replace(/\\/g, '/')}`)]);
+    const workspaceUri = `file:///${cwd.replace(/\\/g, '/').replace(/^\/+/, '')}`;
+    const createdSec = Math.floor((context.session.createdAt?.getTime() ?? Date.now()) / 1000);
+    const wsEntry = Buffer.concat([fieldText(1, workspaceUri), fieldBytes(3, Buffer.alloc(0))]);
+    const trajMeta = Buffer.concat([
+      fieldBytes(1, wsEntry),
+      fieldBytes(2, fieldVarint(1, createdSec)),
+      fieldText(3, crypto.randomUUID()),
+      fieldText(6, conversationId),
+      fieldText(7, workspaceUri),
+      fieldText(18, 'default-cli-project'),
+    ]);
     db.prepare("INSERT INTO trajectory_metadata_blob(id,data) VALUES('main',?)").run(trajMeta);
   } finally {
     db.close();
+  }
+
+  // Register the brand-new conversation in conversation_summaries.db so `agy --resume <id>` discovers it.
+  // Strictly INSERT of the new UUID only — never modifies or deletes any existing row.
+  const baseDir = path.dirname(conversationsDir);
+  const summaryDbPath = path.join(baseDir, 'conversation_summaries.db');
+  if (fs.existsSync(summaryDbPath)) {
+    const cwd = path.resolve(context.session.cwd || process.cwd());
+    const workspaceUri = `file:///${cwd.replace(/\\/g, '/').replace(/^\/+/, '')}`;
+    const createdSec = Math.floor((context.session.createdAt?.getTime() ?? Date.now()) / 1000);
+    const updatedSec = Math.floor((context.session.updatedAt?.getTime() ?? Date.now()) / 1000);
+    const updatedAt = context.session.updatedAt ?? new Date();
+    const lastModified = `${updatedAt.toISOString().replace('T', ' ').replace('Z', '')}0000+00:00`;
+    const title = (context.session.summary || `Handoff from ${context.session.source}`).slice(0, 120);
+    const firstUser = context.recentMessages.find((m) => m.role === 'user')?.content?.trim() ?? '';
+    const preview = firstUser.slice(0, 200);
+    const lastUserIdx = Math.max(
+      0,
+      context.recentMessages.reduce((acc, m, i) => (m.role === 'user' ? i : acc), -1),
+    );
+    const stepCount =
+      (context.sessionNotes?.compactSummary?.trim() ? 1 : 0) +
+      context.recentMessages.reduce((sum, m) => {
+        if (m.role === 'user') return sum + (m.content.trim() ? 1 : 0);
+        const toolResults = (m.toolCalls ?? []).filter((tc) => tc.result !== undefined).length;
+        const hasBody = Boolean(m.content.trim() || (m.toolCalls ?? []).length > 0);
+        return sum + (hasBody ? 1 : 0) + toolResults;
+      }, 0);
+
+    const wsEntry = Buffer.concat([fieldText(1, workspaceUri), fieldBytes(3, Buffer.alloc(0))]);
+    const trajMetaForSummary = Buffer.concat([
+      fieldBytes(1, wsEntry),
+      fieldBytes(2, fieldVarint(1, createdSec)),
+      fieldText(3, crypto.randomUUID()),
+      fieldText(6, conversationId),
+      fieldText(7, workspaceUri),
+      fieldText(18, 'default-cli-project'),
+    ]);
+    const rawSummary = Buffer.concat([
+      fieldText(1, title),
+      fieldVarint(2, stepCount),
+      fieldBytes(3, fieldVarint(1, updatedSec)),
+      fieldText(4, trajectoryId),
+      fieldVarint(5, 1),
+      fieldBytes(7, fieldVarint(1, createdSec)),
+      fieldBytes(9, wsEntry),
+      fieldBytes(10, fieldVarint(1, updatedSec)),
+      fieldBytes(15, fieldText(1, title)),
+      fieldVarint(16, Math.max(0, lastUserIdx)),
+      fieldBytes(17, trajMetaForSummary),
+      fieldVarint(22, 4),
+      fieldVarint(28, 4),
+    ]);
+
+    const summaryDb = openSqliteSync(summaryDbPath);
+    try {
+      summaryDb.exec('PRAGMA busy_timeout = 3000;');
+      summaryDb
+        .prepare(
+          `INSERT INTO conversation_summaries (
+            conversation_id, title, preview, step_count, last_modified_time,
+            workspace_uris, status, source, project_id,
+            last_user_input_time, last_user_input_step_index, app_data_dir, raw_summary
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          conversationId,
+          title,
+          preview,
+          stepCount,
+          lastModified,
+          JSON.stringify([workspaceUri]),
+          'CASCADE_RUN_STATUS_IDLE',
+          '',
+          'default-cli-project',
+          lastModified,
+          lastUserIdx,
+          'antigravity-cli',
+          rawSummary,
+        );
+    } catch {
+      // Summary DB may be locked or use an unexpected schema version; leave the standalone DB intact.
+    } finally {
+      summaryDb.close();
+    }
+
+    // Register the new summary entry in jetbox_summaries_proto.pb (outer field 1: {1: conversationId, 2: rawSummary})
+    // required for cold discovery in Antigravity CLI 1.4.12+ / 1.6.x. Preserves all existing bytes verbatim.
+    const pbPath = path.join(baseDir, 'jetbox_summaries_proto.pb');
+    try {
+      const existing = fs.existsSync(pbPath) ? fs.readFileSync(pbPath) : Buffer.alloc(0);
+      const mapEntry = Buffer.concat([fieldText(1, conversationId), fieldBytes(2, rawSummary)]);
+      const next = Buffer.concat([existing, fieldBytes(1, mapEntry)]);
+      const tmpPath = `${pbPath}.${crypto.randomUUID()}.tmp`;
+      fs.writeFileSync(tmpPath, next, { flag: 'wx' });
+      fs.renameSync(tmpPath, pbPath);
+    } catch {
+      // Best-effort cache append; leave the standalone DB and summary row intact.
+    }
   }
 
   return { id: conversationId, path: dbPath };

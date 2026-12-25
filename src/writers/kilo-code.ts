@@ -13,7 +13,7 @@ function getKiloImportsDir(): string {
 
 /**
  * Create a brand-new Kilo Code import bundle JSON compatible with `kilo import <file>`.
- * Schema aligned with xhluca/session-migrate (Kilo 7.5.0 legacy nested import/export schema).
+ * Kilo 7.5.0 legacy nested import/export schema.
  * Never mutates live kilo.db directly.
  */
 export function writeKiloCodeNativeSession(context: SessionContext): NativeWriteResult {

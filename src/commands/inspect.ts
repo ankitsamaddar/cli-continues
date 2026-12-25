@@ -45,10 +45,15 @@ function getSessionFormat(source: string, session?: UnifiedSession): SessionForm
     case 'kiro':
     case 'cline':
     case 'roo-code':
-    case 'kilo-code':
+    case 'jcode':
+    case 'freebuff':
+    case 'vscode-copilot':
       return 'json';
+    case 'kilo-code':
+      return session?.originalPath.endsWith('.db') ? 'sqlite' : 'json';
     case 'crush':
     case 'opencode':
+    case 'devin':
       return 'sqlite';
     case 'copilot':
       return 'yaml';
@@ -612,7 +617,7 @@ function renderTruncated(
  */
 export async function inspectSession(
   sessionIdOrShort: string,
-  opts: { preset?: string; truncate?: number; writeMd?: string | boolean; chain?: boolean },
+  opts: { preset?: string; truncate?: number; writeMd?: string | boolean; chain?: boolean; configPath?: string },
 ): Promise<void> {
   // 1. Find session
   const session = await findSession(sessionIdOrShort);
@@ -627,8 +632,13 @@ export async function inspectSession(
   try {
     config = getPreset(presetName);
   } catch {
-    // Fall back to loaded config if preset name is invalid
-    config = loadConfig();
+    if (opts.preset) {
+      console.error(chalk.red(`Invalid preset: ${presetName}`));
+      console.error(chalk.gray('Valid presets: minimal, standard, verbose, full'));
+      process.exitCode = 1;
+      return;
+    }
+    config = loadConfig(opts.configPath);
   }
 
   if (opts.chain === false) {
@@ -670,8 +680,14 @@ export async function inspectSession(
   const { events, blocks, tools, model } = analyzeRawMessages(rawMessages);
 
   // 3. File stats
-  const mainFileStats = fs.statSync(session.originalPath);
-  const mainSize = mainFileStats.size;
+  let mainSize = 0;
+  try {
+    mainSize = fs.statSync(session.originalPath).size;
+  } catch {
+    console.error(chalk.red(`Session file no longer exists: ${session.originalPath}`));
+    process.exitCode = 1;
+    return;
+  }
   const mainLines =
     format === 'jsonl' ? rawMessages.length : format === 'binary' ? session.lines : countLines(session.originalPath);
 

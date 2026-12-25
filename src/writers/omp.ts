@@ -53,7 +53,7 @@ function buildTitleSlotLine(title: string, updatedAt: string): { line: string; t
 
 /**
  * Create a brand-new Oh My Pi v3 title-slot JSONL session file.
- * Schema aligned with xhluca/session-migrate (OMP 18.0.5). Never modifies existing sessions.
+ * OMP 18.0.5 JSONL session schema. Never modifies existing sessions.
  */
 export function writeOmpNativeSession(context: SessionContext): NativeWriteResult {
   const cwd = path.resolve(context.session.cwd || process.cwd());

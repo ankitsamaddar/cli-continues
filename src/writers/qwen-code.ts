@@ -16,7 +16,7 @@ function encodeQwenProjectDir(cwd: string): string {
 
 /**
  * Create a brand-new Qwen Code JSONL chat record graph under ~/.qwen/projects/<encoded-cwd>/chats/<uuid>.jsonl.
- * Schema aligned with xhluca/session-migrate (Qwen Code 0.22.1). Never modifies existing sessions.
+ * Qwen Code 0.22.1 JSONL session schema. Never modifies existing sessions.
  */
 export function writeQwenCodeNativeSession(context: SessionContext): NativeWriteResult {
   const cwd = path.resolve(context.session.cwd || process.cwd());

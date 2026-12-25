@@ -57,13 +57,16 @@ export async function dumpCommand(
     }
 
     // Apply limit
-    const limit = options.limit ? parseInt(options.limit, 10) : undefined;
-    if (limit !== undefined && (!Number.isFinite(limit) || limit <= 0)) {
-      console.error(chalk.red('--limit must be a positive integer'));
-      process.exitCode = 1;
-      return;
+    let limit: number | undefined;
+    if (options.limit !== undefined) {
+      if (!/^\d+$/.test(options.limit) || Number.parseInt(options.limit, 10) < 1) {
+        console.error(chalk.red(`--limit must be a positive integer, got "${options.limit}"`));
+        process.exitCode = 1;
+        return;
+      }
+      limit = Number.parseInt(options.limit, 10);
     }
-    if (limit && limit > 0) {
+    if (limit !== undefined) {
       sessions = sessions.slice(0, limit);
     }
 
@@ -84,6 +87,12 @@ export async function dumpCommand(
     try {
       config = getPreset(presetName);
     } catch {
+      if (options.preset) {
+        console.error(chalk.red(`Invalid preset: ${presetName}`));
+        console.error(chalk.gray('Valid presets: minimal, standard, verbose, full'));
+        process.exitCode = 1;
+        return;
+      }
       config = loadConfig(options.configPath);
     }
 
@@ -115,8 +124,13 @@ export async function dumpCommand(
       }
 
       const ext = options.json ? 'json' : 'md';
-      const filename = `${session.source}_${session.id}.${ext}`;
-      const filepath = path.join(targetDir, filename);
+      const safeId = session.id.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const filename = `${session.source}_${safeId}.${ext}`;
+      const filepath = path.resolve(targetDir, filename);
+      if (!filepath.startsWith(targetDir + path.sep)) {
+        errorCount++;
+        continue;
+      }
 
       try {
         if (options.json) {

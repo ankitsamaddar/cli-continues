@@ -320,6 +320,7 @@ export async function extractMistralVibeContext(
   const recentMessages: ConversationMessage[] = [];
   const pendingTasks: string[] = [];
   const reasoningHighlights: string[] = [];
+  let compactSummary: string | undefined;
 
   if (fs.existsSync(messagesPath)) {
     const messages = await readJsonlFile<VibeMessage>(messagesPath);
@@ -363,11 +364,15 @@ export async function extractMistralVibeContext(
           if (entry.type === 'message' && (entry.role === 'user' || entry.role === 'assistant')) {
             const text = extractEntryText(entry.content);
             if (text) {
-              recentMessages.push({
-                role: entry.role,
-                content: text,
-                timestamp: typeof entry.createdAt === 'number' ? new Date(entry.createdAt) : undefined,
-              });
+              if (entry.role === 'user' && /^\[Imported conversation summary\]\s*/i.test(text)) {
+                compactSummary = text.replace(/^\[Imported conversation summary\]\s*/i, '').slice(0, 500);
+              } else {
+                recentMessages.push({
+                  role: entry.role,
+                  content: text,
+                  timestamp: typeof entry.createdAt === 'number' ? new Date(entry.createdAt) : undefined,
+                });
+              }
             }
           } else if (entry.type === 'reasoning' && typeof entry.text === 'string' && entry.text.trim().length > 20) {
             if (reasoningHighlights.length < 5) {
@@ -381,6 +386,69 @@ export async function extractMistralVibeContext(
         return 'continue';
       });
     }
+
+    // Fallback for compacted unified sessions where entries live in projection_state chunks
+    if (recentMessages.length === 0) {
+      try {
+        const currentPath = path.join(session.originalPath, 'CURRENT');
+        if (fs.existsSync(currentPath)) {
+          const current = JSON.parse(fs.readFileSync(currentPath, 'utf-8')) as { generation?: string };
+          if (current.generation) {
+            const manifestPath = path.join(session.originalPath, 'generations', current.generation, 'manifest.json');
+            if (fs.existsSync(manifestPath)) {
+              const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8')) as {
+                projection_state?: { chunks?: string[] };
+              };
+              for (const hash of manifest.projection_state?.chunks ?? []) {
+                const chunkPath = path.join(session.originalPath, 'chunks', `${hash}.json`);
+                if (!fs.existsSync(chunkPath)) continue;
+                const entries = JSON.parse(fs.readFileSync(chunkPath, 'utf-8')) as Array<{
+                  type?: string;
+                  role?: string;
+                  text?: string;
+                  content?: unknown;
+                  createdAt?: number;
+                  detail?: { kind?: string; toolName?: string; input?: Record<string, unknown> };
+                  state?: { status?: string; outputText?: string };
+                }>;
+                if (!Array.isArray(entries)) continue;
+                for (const entry of entries) {
+                  if (entry.type === 'message' && (entry.role === 'user' || entry.role === 'assistant')) {
+                    const text = extractEntryText(entry.content);
+                    if (text) {
+                      if (entry.role === 'user' && /^\[Imported conversation summary\]\s*/i.test(text)) {
+                        compactSummary = text.replace(/^\[Imported conversation summary\]\s*/i, '').slice(0, 500);
+                      } else {
+                        recentMessages.push({
+                          role: entry.role,
+                          content: text,
+                          timestamp: typeof entry.createdAt === 'number' ? new Date(entry.createdAt) : undefined,
+                        });
+                      }
+                    }
+                  } else if (entry.type === 'reasoning' && typeof entry.text === 'string' && entry.text.trim()) {
+                    if (reasoningHighlights.length < 5) {
+                      reasoningHighlights.push(entry.text.trim().slice(0, 300));
+                    }
+                  } else if (entry.type === 'effect' && entry.detail?.kind === 'tool' && entry.detail.toolName) {
+                    const isError = entry.state?.status === 'error' || entry.state?.status === 'failed';
+                    recordVibeToolCall(
+                      collector,
+                      entry.detail.toolName,
+                      entry.detail.input ?? {},
+                      pendingTasks,
+                      isError,
+                    );
+                  }
+                }
+              }
+            }
+          }
+        }
+      } catch (err) {
+        logger.debug('mistral-vibe: failed to read unified projection chunks', session.originalPath, err);
+      }
+    }
   }
 
   const trimmed = trimMessages(recentMessages, resolvedConfig.recentMessages);
@@ -388,7 +456,12 @@ export async function extractMistralVibeContext(
   const filesModified = collector.getFilesModified();
   const dedupedTasks = [...new Set(pendingTasks)].slice(0, 20);
   const sessionNotes: SessionNotes | undefined =
-    reasoningHighlights.length > 0 ? { reasoning: reasoningHighlights } : undefined;
+    reasoningHighlights.length > 0 || compactSummary
+      ? {
+          ...(reasoningHighlights.length > 0 ? { reasoning: reasoningHighlights } : {}),
+          ...(compactSummary ? { compactSummary } : {}),
+        }
+      : undefined;
 
   const markdown = generateHandoffMarkdown(
     session,

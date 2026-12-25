@@ -1131,10 +1131,37 @@ function summarizeCliToolPayload(
   summarizeGenericTool(toolName, payload, undefined, collector);
 }
 
+function readLengthDelimitedFieldMap(bytes: Uint8Array): Map<number, Uint8Array[]> {
+  const fields = new Map<number, Uint8Array[]>();
+  let offset = 0;
+  while (offset < bytes.length) {
+    const tag = readVarint(bytes, offset);
+    if (!tag) break;
+    offset = tag.offset;
+    const fieldNumber = tag.value >>> 3;
+    const wireType = tag.value & 0x7;
+    if (wireType !== 2) {
+      const skipped = skipField(bytes, offset, wireType);
+      if (!skipped) break;
+      offset = skipped.offset;
+      continue;
+    }
+    const value = readLengthDelimited(bytes, offset);
+    if (!value) break;
+    offset = value.offset;
+    const list = fields.get(fieldNumber) ?? [];
+    list.push(value.bytes);
+    fields.set(fieldNumber, list);
+  }
+  return fields;
+}
+
 function extractFromCliDbSteps(steps: CliDbStep[], config: VerbosityConfig, fallbackDate: Date): RpcStepExtraction {
   const messages: ConversationMessage[] = [];
   const collector = new SummaryCollector(config);
   const pendingTasks: string[] = [];
+  const reasoning: string[] = [];
+  let compactSummary: string | undefined;
 
   for (const step of steps) {
     const rawStrings = rawStringsFromStep(step);
@@ -1144,11 +1171,51 @@ function extractFromCliDbSteps(steps: CliDbStep[], config: VerbosityConfig, fall
     const objects = parseJsonObjects(rawStrings);
     const timestamp = fallbackDate;
 
+    const topFields = step.payload ? readLengthDelimitedFieldMap(step.payload) : undefined;
+
     if (step.stepType === 14 || step.stepType === 23) {
-      const text = chooseCliText(strings);
-      if (text) messages.push({ role: 'user', content: text, timestamp });
+      let structuredText: string | undefined;
+      if (step.stepType === 14 && topFields?.has(19)) {
+        const inner = readLengthDelimitedFieldMap(topFields.get(19)![0]);
+        const raw = inner.get(2)?.[0];
+        if (raw) structuredText = bytesToUtf8(raw)?.trim() || undefined;
+      }
+      const text = structuredText ?? chooseCliText(strings);
+      if (text) {
+        if (/^\[Imported conversation summary\]\s*/i.test(text)) {
+          compactSummary = truncate(text.replace(/^\[Imported conversation summary\]\s*/i, ''), 500);
+        } else {
+          messages.push({ role: 'user', content: text, timestamp });
+        }
+      }
     } else if (step.stepType === 15) {
-      const text = chooseCliText(strings, (value) => /^(I|I'll|I will|Done|The|We|Node|Here|Let)/u.test(value));
+      let structuredText: string | undefined;
+      if (topFields?.has(20)) {
+        const planner = readLengthDelimitedFieldMap(topFields.get(20)![0]);
+        const rawText = planner.get(1)?.[0];
+        if (rawText) structuredText = bytesToUtf8(rawText)?.trim() || undefined;
+        const rawThinking = planner.get(3)?.[0];
+        if (rawThinking) {
+          const thinkingText = bytesToUtf8(rawThinking)?.trim();
+          if (thinkingText && reasoning.length < 10) {
+            reasoning.push(truncate(thinkingText, 500));
+          }
+        }
+        for (const rawTool of planner.get(7) ?? []) {
+          const tcFields = readLengthDelimitedFieldMap(rawTool);
+          const name = tcFields.get(2)?.[0] ? bytesToUtf8(tcFields.get(2)![0])?.trim() : undefined;
+          const argsStr = tcFields.get(3)?.[0] ? bytesToUtf8(tcFields.get(3)![0]) : undefined;
+          if (!name) continue;
+          const parsedArgs = argsStr ? parseToolArguments(argsStr) : undefined;
+          if (parsedArgs) {
+            summarizeCliToolPayload(name, parsedArgs, collector);
+          } else {
+            collector.add(name, mcpSummary(name, (argsStr ?? '').slice(0, 80)));
+          }
+        }
+      }
+      const text =
+        structuredText ?? chooseCliText(strings, (value) => /^(I|I'll|I will|Done|The|We|Node|Here|Let)/u.test(value));
       if (text) messages.push({ role: 'assistant', content: text, timestamp });
     }
 
@@ -1197,7 +1264,9 @@ function extractFromCliDbSteps(steps: CliDbStep[], config: VerbosityConfig, fall
     toolSummaries: collector.getSummaries(),
     pendingTasks: dedupedTasks,
     sessionNotes: {
-      compactSummary: 'Extracted from Antigravity CLI conversation SQLite using protobuf wire decoding.',
+      ...(reasoning.length > 0 ? { reasoning } : {}),
+      compactSummary:
+        compactSummary ?? 'Extracted from Antigravity CLI conversation SQLite using protobuf wire decoding.',
     },
   };
 }

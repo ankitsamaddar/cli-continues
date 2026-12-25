@@ -2,7 +2,7 @@
 
 `continues` reads local coding-agent session logs (read-only) and hands them off to another CLI agent, either as a markdown handoff file or as a new native session file.
 
-Supports **25 tools** (600 cross-tool paths) and ships standalone single-file binaries for Linux, macOS, and Windows.
+Supports **31 tools** (930 cross-tool paths) and ships standalone single-file binaries for Linux, macOS, and Windows.
 
 - Docs: https://ankitsamaddar.github.io/cli-continues/
 - Releases: https://github.com/ankitsamaddar/cli-continues/releases/latest
@@ -161,29 +161,49 @@ Works for all 25 supported tool IDs.
 
 ### Cross-tool handoff
 
+`--preset <minimal|standard|verbose|full>` is **required** for cross-tool handoffs. If omitted, `continues` prints the preset table below so you can pick the right context budget. Before launching, `continues` prints estimated context usage and asks for confirmation if the handoff exceeds **130k tokens**.
+
 ```sh
 # Hand off a session as a markdown context file
-continues resume abc123 --in gemini
+continues resume abc123 --in gemini --preset standard
 
 # Forward flags to the destination CLI
-continues resume abc123 --in codex --yolo --search --add-dir /tmp
+continues resume abc123 --in codex --preset verbose --yolo --search --add-dir /tmp
 
 # Print the exact prompt and exit without launching
 continues resume abc123 --in codex --debug-prompt
 
-# Opt-in native session creation (16 supported targets)
-continues resume abc123 --in jcode --native
-continues resume abc123 --in claude --native
+# Native session creation (auto-enabled for verified targets; --no-native to force markdown)
+continues resume abc123 --in jcode --preset standard --native
+continues resume abc123 --in claude --preset standard --native
 
 # Branch from an earlier message, copy prompt to clipboard, or skip launching
-continues resume abc123 --in gemini --until 8 --copy --no-open
+continues resume abc123 --in gemini --preset standard --until 8 --copy --no-open
 ```
 
 Common flags (model, sandbox, auto-approve, extra directories) are mapped to the target CLI's equivalent. Unrecognized flags are passed through unchanged.
 
 To always append default flags for a tool, set `CONTINUES_<TOOL>_ARGS` (for example `CONTINUES_CLAUDE_ARGS="--dangerously-skip-permissions"` or `CONTINUES_QWEN_CODE_ARGS="--yolo"`).
 
-Supported `--native` writers (**16 tools**): `claude`, `codex`, `copilot`, `opencode`, `cursor`, `kilo-code`, `antigravity`, `kimi`, `qwen-code`, `pi`, `omp`, `devin`, `mistral-vibe`, `jcode`, `agentty`/`xibe`, and `freebuff`. Other targets fall back to writing `.continues-handoff-<id>.md`.
+Supported `--native` writers (**22 tools**): `claude`, `codex`, `copilot`, `opencode`, `cursor`, `kilo-code`, `antigravity`, `kimi`, `qwen-code`, `pi`, `omp`, `devin`, `mistral-vibe`, `jcode`, `agentty`/`xibe`, `freebuff`, `grok`, `hermes`, `mastracode`, `muse`, `openhands`, and `zcode`. The **9 live-verified** targets (`codex`, `pi`, `jcode`, `freebuff`, `antigravity`, `opencode`, `mistral-vibe`, `devin`, `agentty`) auto-enable native handoff unless `--no-native` is passed; all others stay opt-in behind `--native`. Other targets fall back to writing `.continues-handoff-<id>.md`.
+
+### Testing & Verifying Native Writers
+
+Before testing native handoff for any tool, **update/upgrade that CLI to its latest version first** (session schemas evolve quickly across releases, e.g. OpenCode v2, Vibe 3.x unified store, Antigravity 1.6.x).
+
+```sh
+# 1. Detect installed CLIs with native writers, create one brand-new synthetic
+#    session per tool (text + tool call + reasoning + compaction), re-parse it,
+#    and print a table with the exact CLI command to open each session:
+bun run scripts/test-native-writers.ts
+
+# 2. Open the printed command for each tool you want to verify in its real CLI.
+
+# 3. Remove ONLY the exact synthetic sessions listed in ~/.continues/native-test-manifest.json:
+bun run scripts/clean-native-tests.ts
+```
+
+See [docs/native-modality-evidence.md](docs/native-modality-evidence.md) for the verified modality matrix across tools.
 
 ### Listing, diagnostics, inspection, export
 
@@ -207,7 +227,7 @@ continues dump all ./sessions           # bulk export markdown (--json for JSON)
 | `continues`                          | Interactive session picker                                                                  |
 | `continues list` (`ls`)              | List sessions (`--all`, `-q`, `--source`, `--json`, `--jsonl`, `-n`)                        |
 | `continues resume <id>` (`r`)        | Resume or hand off (`--in`, `--native`, `--until`, `--copy`, `--no-open`, `--debug-prompt`) |
-| `continues doctor`                   | Verify installed CLIs and storage paths across all 25 tools                                 |
+| `continues doctor`                   | Verify installed CLIs and storage paths across all 31 tools                                 |
 | `continues inspect <id>`             | Inspect parsed session context (`--truncate`, `--write-md`, `--preset`)                     |
 | `continues dump <source\|all> <dir>` | Export sessions to markdown or JSON (`--json`, `--preset`, `--limit`)                       |
 | `continues scan`                     | Discovery statistics (`--rebuild`)                                                          |
@@ -220,12 +240,12 @@ Global flags: `--config <path>`, `--preset <name>`, `--no-chain`, `--all`, `--ve
 
 ## Verbosity Presets & Config
 
-| Preset     | Messages | Tool samples | Subagent detail |
-|:---------- |:-------- |:------------ |:--------------- |
-| `minimal`  | 3        | 0            | None            |
-| `standard` | 10       | 5            | 500 chars       |
-| `verbose`  | 20       | 10           | 2000 chars      |
-| `full`     | 50       | All          | Full            |
+| Preset     | Messages | Max Chars/Msg | Typical Size        | Subagent detail |
+|:---------- |:-------- |:------------- |:------------------- |:--------------- |
+| `minimal`  | 3        | 200           | ~1k–2k tokens       | None            |
+| `standard` | 10       | 500           | ~3k–8k tokens       | 500 chars       |
+| `verbose`  | 20       | 2,000         | ~10k–25k tokens     | 2000 chars      |
+| `full`     | 50       | 10,000        | up to ~125k+ tokens | Full            |
 
 Config resolution order: `--config <path>` → `.continues.yml` in cwd → `~/.continues/config.yml` → `standard`. When no explicit config path is given, `continues` writes a default `.continues.yml` (with schema link to `.continues.schema.json`) using exclusive create (`flag: 'wx'`), so existing files are never overwritten.
 
@@ -238,7 +258,7 @@ shell:
   stdoutLines: 15
 ```
 
-## Supported Tools (25)
+## Supported Tools (31)
 
 | Tool               | ID               | Format                                  | Storage Path                                              |
 |:------------------ |:---------------- |:--------------------------------------- |:--------------------------------------------------------- |
@@ -246,7 +266,7 @@ shell:
 | Codex CLI          | `codex`          | JSONL                                   | `~/.codex/sessions/`                                      |
 | GitHub Copilot CLI | `copilot`        | YAML + JSONL                            | `~/.copilot/session-state/`                               |
 | Gemini CLI         | `gemini`         | JSON                                    | `~/.gemini/tmp/*/chats/`                                  |
-| OpenCode           | `opencode`       | SQLite                                  | `~/.local/share/opencode/storage/`                        |
+| OpenCode           | `opencode`       | SQLite / JSON                           | `~/.local/share/opencode/opencode.db`                     |
 | Factory Droid      | `droid`          | JSONL + JSON                            | `~/.factory/sessions/`                                    |
 | Cursor AI          | `cursor`         | JSONL                                   | `~/.cursor/projects/*/agent-transcripts/`                 |
 | Amp                | `amp`            | JSON                                    | `~/.local/share/amp/threads/`                             |
@@ -255,18 +275,24 @@ shell:
 | Cline              | `cline`          | JSON                                    | VS Code `globalStorage/saoudrizwan.claude-dev/tasks/`     |
 | Roo Code           | `roo-code`       | JSON                                    | VS Code `globalStorage/rooveterinaryinc.roo-cline/tasks/` |
 | Kilo Code          | `kilo-code`      | JSON                                    | VS Code `globalStorage/kilocode.kilo-code/tasks/`         |
-| Antigravity        | `antigravity`    | PB + Brain + RPC                        | `~/.gemini/antigravity-cli/` & `~/.gemini/antigravity/`   |
+| Antigravity        | `antigravity`    | SQLite + PB + Brain + RPC               | `~/.gemini/antigravity-cli/` & `~/.gemini/antigravity/`   |
 | Kimi CLI           | `kimi`           | JSONL + JSON                            | `~/.kimi/sessions/`                                       |
 | Qwen Code          | `qwen-code`      | JSONL                                   | `~/.qwen/projects/*/chats/`                               |
 | Pi Coding Agent    | `pi`             | JSONL                                   | `~/.pi/agent/sessions/`                                   |
 | Oh My Pi           | `omp`            | JSONL                                   | `~/.omp/agent/sessions/`                                  |
-| Devin CLI          | `devin`          | SQLite                                  | `~/.local/share/devin/cli/sessions.db`                    |
+| Devin CLI          | `devin`          | SQLite                                  | `%APPDATA%/devin/cli/sessions.db` / `~/.local/share/devin/cli/sessions.db` |
 | CommandCode        | `cmd`            | JSONL + metadata                        | `~/.commandcode/projects/`                                |
-| Mistral Vibe       | `mistral-vibe`   | JSONL (messages + unified journal)      | `~/.vibe/logs/session/`                                   |
+| Mistral Vibe       | `mistral-vibe`   | Unified JSON/JSONL + legacy JSONL       | `~/.vibe/logs/session/unified/`                           |
 | VS Code Copilot    | `vscode-copilot` | JSON                                    | VS Code `workspaceStorage/*/chatSessions/`                |
 | JCode              | `jcode`          | JSON (sessions, todos, plans, memories) | `~/.jcode/`                                               |
 | Freebuff           | `freebuff`       | JSON (chat-messages + run-state)        | `~/.config/manicode/projects/`                            |
 | Agentty / Xibe     | `agentty`        | JSONL + meta JSON + `.ofs`              | `~/.agentty/threads/` & `~/.xibe/threads/`                |
+| Grok Build CLI     | `grok`           | JSON + JSONL (ACP updates)              | `~/.grok/sessions/`                                       |
+| Hermes Agent       | `hermes`         | SQLite                                  | `~/.hermes/state.db`                                      |
+| MastraCode         | `mastracode`     | SQLite (format v2 parts)                | `~/.local/share/mastracode/mastra.db`                     |
+| Muse Code          | `muse`           | JSONL (event stream)                    | `~/.local/share/muse/sessions/`                           |
+| OpenHands CLI      | `openhands`      | JSON (per-event files)                  | `~/.openhands/conversations/`                             |
+| ZCode (Z.ai)       | `zcode`          | SQLite                                  | `~/.zcode/cli/db/db.sqlite`                               |
 
 Session index cache: `~/.continues/sessions.jsonl` (5-minute TTL, auto-refresh).
 

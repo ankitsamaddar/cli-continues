@@ -23,15 +23,21 @@ import {
   createDroidFixture,
   createFreebuffFixture,
   createGeminiFixture,
+  createGrokFixture,
+  createHermesFixture,
   createJcodeFixture,
   createKiloCodeFixture,
   createKimiFixture,
   createKiroFixture,
+  createMastraCodeFixture,
   createMistralVibeFixture,
+  createMuseFixture,
   createOpenCodeSqliteFixture,
+  createOpenHandsFixture,
   createQwenCodeFixture,
   createRooCodeFixture,
   createVscodeCopilotFixture,
+  createZcodeFixture,
   type FixtureDir,
 } from './fixtures/index.js';
 
@@ -523,6 +529,12 @@ beforeAll(() => {
   fixtures.jcode = createJcodeFixture();
   fixtures.freebuff = createFreebuffFixture();
   fixtures.agentty = createAgenttyFixture();
+  fixtures.grok = createGrokFixture();
+  fixtures.hermes = createHermesFixture();
+  fixtures.mastracode = createMastraCodeFixture();
+  fixtures.muse = createMuseFixture();
+  fixtures.openhands = createOpenHandsFixture();
+  fixtures.zcode = createZcodeFixture();
   fixtures['vscode-copilot'] = createVscodeCopilotFixture();
   fixtures.crush = createCrushFixture();
   fixtures.devin = createDevinFixture();
@@ -1109,8 +1121,18 @@ beforeAll(() => {
     markdown: generateHandoffMarkdown(mistralVibeSession, mistralVibeMsgs, [], [], []),
   };
 
-  // JCode, Freebuff & Agentty
-  for (const source of ['jcode', 'freebuff', 'agentty'] as const) {
+  // JCode, Freebuff, Agentty & additional native-writer tools
+  for (const source of [
+    'jcode',
+    'freebuff',
+    'agentty',
+    'grok',
+    'hermes',
+    'mastracode',
+    'muse',
+    'openhands',
+    'zcode',
+  ] as const) {
     const session: UnifiedSession = {
       id: `test-${source}-session-1`,
       source,

@@ -30,6 +30,12 @@ export const TOOL_NAMES = Object.freeze([
   'jcode',
   'freebuff',
   'agentty',
+  'grok',
+  'hermes',
+  'mastracode',
+  'muse',
+  'openhands',
+  'zcode',
 ] as const);
 
 /** Source CLI tool — derived from TOOL_NAMES, never defined manually */

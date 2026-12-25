@@ -19,7 +19,7 @@ function hashWorkDir(cwd: string): string {
 
 /**
  * Create a brand-new Kimi Code CLI wire.jsonl session under $KIMI_SHARE_DIR/sessions/<md5-cwd>/<uuid>/wire.jsonl.
- * Schema aligned with xhluca/session-migrate (Kimi Code 0.38.0). Never modifies existing sessions.
+ * Kimi Code 0.38.0 session schema. Never modifies existing sessions.
  */
 export function writeKimiNativeSession(context: SessionContext): NativeWriteResult {
   const cwd = path.resolve(context.session.cwd || process.cwd());

@@ -50,7 +50,7 @@ afterEach(() => {
 });
 
 describe('Native session writers', () => {
-  it('registers all 16 native writers', () => {
+  it('registers all 22 native writers', () => {
     expect(getNativeWriterTools().sort()).toEqual([
       'agentty',
       'antigravity',
@@ -60,14 +60,20 @@ describe('Native session writers', () => {
       'cursor',
       'devin',
       'freebuff',
+      'grok',
+      'hermes',
       'jcode',
       'kilo-code',
       'kimi',
+      'mastracode',
       'mistral-vibe',
+      'muse',
       'omp',
       'opencode',
+      'openhands',
       'pi',
       'qwen-code',
+      'zcode',
     ]);
   });
 
@@ -180,10 +186,16 @@ describe('Native session writers', () => {
     vi.stubEnv('VIBE_HOME', vibeHome);
     const vibeRes = writeNativeSession('mistral-vibe', makeContext(vibeHome));
     expect(fs.existsSync(path.join(vibeRes!.path, 'meta.json'))).toBe(true);
-    expect(fs.existsSync(path.join(vibeRes!.path, 'messages.jsonl'))).toBe(true);
+    expect(fs.existsSync(path.join(vibeRes!.path, 'CURRENT'))).toBe(true);
+    expect(fs.existsSync(path.join(vibeRes!.path, 'listing-summary.json'))).toBe(true);
     vi.resetModules();
-    const { parseMistralVibeSessions } = await import('../parsers/mistral-vibe.js');
-    expect((await parseMistralVibeSessions()).some((s) => s.id === vibeRes!.id)).toBe(true);
+    const { extractMistralVibeContext, parseMistralVibeSessions } = await import('../parsers/mistral-vibe.js');
+    const vibeSessions = await parseMistralVibeSessions();
+    const vibeMatch = vibeSessions.find((s) => s.id === vibeRes!.id);
+    expect(vibeMatch).toBeDefined();
+    const vibeCtx = await extractMistralVibeContext(vibeMatch!);
+    expect(vibeCtx.recentMessages.some((m) => m.content.includes('Refactor the parser'))).toBe(true);
+    expect(vibeCtx.recentMessages.some((m) => m.content.includes('Done refactoring.'))).toBe(true);
 
     const copilotHome = makeTempDir('continues-native-copilot-');
     vi.stubEnv('COPILOT_HOME', copilotHome);
@@ -236,5 +248,84 @@ describe('Native session writers', () => {
     vi.stubEnv('DEVIN_CLI_HOME', devinHome);
     const devinRes = writeNativeSession('devin', makeContext(devinHome));
     expect(fs.existsSync(devinRes!.path)).toBe(true);
+  });
+
+  it('writes and round-trips Grok, Hermes, MastraCode, Muse, OpenHands, and ZCode native sessions', async () => {
+    const rich = makeContext('/home/user/project');
+    rich.recentMessages[1].toolCalls = [
+      { id: 'tc1', name: 'shell', arguments: { command: 'echo ok' }, result: 'ok', success: true },
+    ];
+    rich.sessionNotes = {
+      reasoning: ['Checked target schema'],
+      compactSummary: 'Prior summary marker',
+    };
+
+    const grokHome = makeTempDir('continues-native-grok-');
+    vi.stubEnv('GROK_HOME', grokHome);
+    const grokRes = writeNativeSession('grok', rich);
+    expect(fs.existsSync(grokRes!.path)).toBe(true);
+    vi.resetModules();
+    const { parseGrokSessions, extractGrokContext } = await import('../parsers/grok.js');
+    const grokMatch = (await parseGrokSessions()).find((s) => s.id === grokRes!.id);
+    expect(grokMatch).toBeDefined();
+    const grokCtx = await extractGrokContext(grokMatch!);
+    expect(grokCtx.recentMessages.some((m) => m.content.includes('Refactor the parser'))).toBe(true);
+    expect(grokCtx.sessionNotes?.compactSummary).toContain('Prior summary marker');
+
+    const hermesHome = makeTempDir('continues-native-hermes-');
+    vi.stubEnv('HERMES_HOME', hermesHome);
+    const hermesRes = writeNativeSession('hermes', rich);
+    expect(fs.existsSync(hermesRes!.path)).toBe(true);
+    vi.resetModules();
+    const { parseHermesSessions, extractHermesContext } = await import('../parsers/hermes.js');
+    const hermesMatch = (await parseHermesSessions()).find((s) => s.id === hermesRes!.id);
+    expect(hermesMatch).toBeDefined();
+    const hermesCtx = await extractHermesContext(hermesMatch!);
+    expect(hermesCtx.sessionNotes?.compactSummary).toContain('Prior summary marker');
+
+    const mastraDir = makeTempDir('continues-native-mastra-');
+    vi.stubEnv('MASTRA_APP_DATA_DIR', mastraDir);
+    const mastraRes = writeNativeSession('mastracode', rich);
+    expect(fs.existsSync(mastraRes!.path)).toBe(true);
+    vi.resetModules();
+    const { parseMastraCodeSessions, extractMastraCodeContext } = await import('../parsers/mastracode.js');
+    const mastraMatch = (await parseMastraCodeSessions()).find((s) => s.id === mastraRes!.id);
+    expect(mastraMatch).toBeDefined();
+    const mastraCtx = await extractMastraCodeContext(mastraMatch!);
+    expect(mastraCtx.sessionNotes?.reasoning?.join(' ')).toContain('Checked target schema');
+    expect(mastraCtx.sessionNotes?.compactSummary).toContain('Prior summary marker');
+
+    const xdgDir = makeTempDir('continues-native-muse-');
+    vi.stubEnv('XDG_DATA_HOME', xdgDir);
+    const museRes = writeNativeSession('muse', rich);
+    expect(fs.existsSync(museRes!.path)).toBe(true);
+    vi.resetModules();
+    const { parseMuseSessions, extractMuseContext } = await import('../parsers/muse.js');
+    const museMatch = (await parseMuseSessions()).find((s) => s.id === museRes!.id);
+    expect(museMatch).toBeDefined();
+    const museCtx = await extractMuseContext(museMatch!);
+    expect(museCtx.recentMessages.some((m) => m.content.includes('Refactor the parser'))).toBe(true);
+
+    const ohDir = makeTempDir('continues-native-openhands-');
+    vi.stubEnv('OPENHANDS_CONVERSATIONS_DIR', ohDir);
+    const ohRes = writeNativeSession('openhands', rich);
+    expect(fs.existsSync(ohRes!.path)).toBe(true);
+    vi.resetModules();
+    const { parseOpenHandsSessions, extractOpenHandsContext } = await import('../parsers/openhands.js');
+    const ohMatch = (await parseOpenHandsSessions()).find((s) => s.id === ohRes!.id);
+    expect(ohMatch).toBeDefined();
+    const ohCtx = await extractOpenHandsContext(ohMatch!);
+    expect(ohCtx.sessionNotes?.compactSummary).toContain('Prior summary marker');
+
+    const zcodeHome = makeTempDir('continues-native-zcode-');
+    vi.stubEnv('ZCODE_HOME', zcodeHome);
+    const zcodeRes = writeNativeSession('zcode', rich);
+    expect(fs.existsSync(zcodeRes!.path)).toBe(true);
+    vi.resetModules();
+    const { parseZcodeSessions, extractZcodeContext } = await import('../parsers/zcode.js');
+    const zcodeMatch = (await parseZcodeSessions()).find((s) => s.id === zcodeRes!.id);
+    expect(zcodeMatch).toBeDefined();
+    const zcodeCtx = await extractZcodeContext(zcodeMatch!);
+    expect(zcodeCtx.sessionNotes?.compactSummary).toContain('Prior summary marker');
   });
 });
