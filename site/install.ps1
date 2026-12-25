@@ -94,7 +94,18 @@ try {
     throw "Could not find SHA-256 entry for $Asset in SHA256SUMS.txt."
   }
   $ExpectedHash = ($MatchLine -split '\s+')[0].ToUpper()
-  $ActualHash = (Get-FileHash -Path $TmpArchive -Algorithm SHA256).Hash.ToUpper()
+  $Sha256 = [System.Security.Cryptography.SHA256]::Create()
+  try {
+    $Stream = [System.IO.File]::OpenRead($TmpArchive)
+    try {
+      $HashBytes = $Sha256.ComputeHash($Stream)
+      $ActualHash = ([System.BitConverter]::ToString($HashBytes) -replace '-', '').ToUpper()
+    } finally {
+      $Stream.Dispose()
+    }
+  } finally {
+    $Sha256.Dispose()
+  }
   if ($ExpectedHash -ne $ActualHash) {
     throw "SHA-256 mismatch for $Asset!`n  expected: $ExpectedHash`n  actual:   $ActualHash"
   }
@@ -102,7 +113,8 @@ try {
 
   Write-Host "Extracting $Asset..." -ForegroundColor DarkGray
   New-Item -ItemType Directory -Force -Path $TmpExtract | Out-Null
-  Expand-Archive -Path $TmpArchive -DestinationPath $TmpExtract -Force
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  [System.IO.Compression.ZipFile]::ExtractToDirectory($TmpArchive, $TmpExtract)
   if (-not (Test-Path $TmpExe)) {
     throw "Archive $Asset did not contain continues.exe."
   }
