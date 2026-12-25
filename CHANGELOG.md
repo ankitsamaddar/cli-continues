@@ -8,10 +8,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.2.4] - 2026-12-25
+
+### Added
+
+- SLSA build provenance attestations (`actions/attest-build-provenance@v4`) for all 5 release binaries via `SHA256SUMS.txt`
+- Keyless Sigstore Cosign signing (`sigstore/cosign-installer@v4`) publishing `SHA256SUMS.txt.sigstore.json` with every release
+- Release provenance verification commands (`gh attestation verify` and `cosign verify-blob`) in `README.md` and the docs site
+
 ### Changed
 
 - Split `.github/workflows/pages-and-release.yml` into separate `pages.yml` (docs deploy on `main` `site/**` changes with commit-SHA cache-busting) and `release.yml` (`v*` tag builds with auto-generated `## What's Changed` notes from git history)
 - Removed the `Scripts` section from the docs sidebar
+- Switched `AGENTS.md`, `.github/instructions/ci.instructions.md`, `.greptile/config.json`, and `REVIEW.md` from `pnpm` to `bun`
+- Updated `AGENTS.md` to require updating `CHANGELOG.md` before tagging a release
+
+### Removed
+
+- `pnpm-lock.yaml` and `pnpm-workspace.yaml`
 
 ## [4.2.3] - 2026-12-25
 

@@ -25,12 +25,12 @@ permissions:
 
 ## Package Manager
 
-- Use `pnpm` exclusively — not `npm ci` or `yarn` — to stay consistent with `pnpm-lock.yaml`
-- Always run `pnpm install --frozen-lockfile` in CI to prevent accidental lockfile mutations
-- Use `pnpm/action-setup@v4` for pnpm setup
+- Use `bun` exclusively — not `pnpm`, `npm ci`, or `yarn` — to stay consistent with `bun.lock`
+- Always run `bun install --frozen-lockfile` in CI to prevent accidental lockfile mutations
+- Use `oven-sh/setup-bun@v2` for Bun setup
 
 ## Build and Test Order
 
-- Run `pnpm run build` (TypeScript compile) before `pnpm test` — `tsc` validates type correctness; test failures may be caused by type errors caught at build time
+- Run `bun run check` (`bun run lint && bun run build`) before `bun run test` — `tsc` validates type correctness; test failures may be caused by type errors caught at build time
 - The `test-quality` job posts a PR comment summarizing test counts and flags source-file changes without corresponding test changes — do not remove this job without an equivalent replacement
 - The `test-quality` job should only run on `pull_request` events (not push to `main`)

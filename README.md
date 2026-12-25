@@ -107,6 +107,21 @@ Get-FileHash .\continues-windows-x64.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt | Select-String "continues-windows-x64.exe"
 ```
 
+### Verify release provenance (optional)
+
+Releases built from tags are attested with GitHub Artifact Attestations (SLSA provenance) and signed keyless with Sigstore Cosign:
+
+```sh
+# Using GitHub CLI (verifies any downloaded binary directly)
+gh attestation verify continues-linux-x64 --repo ankitsamaddar/cli-continues
+
+# Using Cosign (verifies SHA256SUMS.txt without gh CLI)
+cosign verify-blob SHA256SUMS.txt \
+  --bundle SHA256SUMS.txt.sigstore.json \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+  --certificate-identity-regexp "^https://github\.com/ankitsamaddar/cli-continues/\.github/workflows/release\.yml@refs/tags/v"
+```
+
 ## Safety Guarantees
 
 - **Read-only parsers:** All code in `src/parsers/` only reads tool storage directories. Existing sessions are never modified or deleted.

@@ -4,10 +4,12 @@ Agent behavior instructions for `continues` — the cross-tool AI session handof
 
 ## Workflow
 
-- **Before any commit**: run `pnpm run check` (`pnpm lint && pnpm build`). Fix all Biome errors; warnings are advisory.
-- **After changing a parser or fixture**: run `pnpm test` and confirm all tests pass. Do not commit with failing tests.
-- **After adding a new tool**: run `pnpm run link` to test the global `continues` / `cont` binary locally.
-- **Never run** `pnpm run test:watch`, `e2e-conversions.test.ts`, `real-e2e-full.ts`, or `stress-test.ts` in CI — these require live session files on the developer's machine.
+- **Package manager**: use `bun` exclusively (`bun install`, `bun run`, `bun link`). Do not add `pnpm` tooling or lockfiles.
+- **Before any commit**: run `bun run check` (`bun run lint && bun run build`). Fix all Biome errors; warnings are advisory.
+- **After changing a parser or fixture**: run `bun run test` (Vitest) and confirm all tests pass. Do not commit with failing tests.
+- **After adding a new tool**: run `bun run link` to test the global `continues` / `cont` binary locally.
+- **Before creating/pushing any `v*` tag**: update `CHANGELOG.md` (Keep a Changelog format) with the new version section, bump `package.json` `version`, and run `bun run check`. Pushing a `v*` tag triggers `.github/workflows/release.yml`; docs-only changes under `site/**` pushed to `main` deploy automatically via `.github/workflows/pages.yml` and do **not** require a new version or tag.
+- **Never run** `bun run test:watch`, `e2e-conversions.test.ts`, `real-e2e-full.ts`, or `stress-test.ts` in CI — these require live session files on the developer's machine.
 
 ## Coding Standards
 

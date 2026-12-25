@@ -183,6 +183,16 @@ continues uninstall --purge  # also remove ~/.continues cache and config</code><
         <p class="muted">
           Each executable bundles the Bun runtime via <code>bun build --compile</code>, which is why no external runtime is needed and why binaries are ~141–164 MB.
         </p>
+        <h3>Verify provenance</h3>
+        <div class="code-block">
+          <div class="code-bar"><span>sh</span><button type="button" class="copy-btn" data-copy="gh attestation verify continues-linux-x64 --repo ankitsamaddar/cli-continues&#10;cosign verify-blob SHA256SUMS.txt --bundle SHA256SUMS.txt.sigstore.json --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-identity-regexp '^https://github\.com/ankitsamaddar/cli-continues/\.github/workflows/release\.yml@refs/tags/v'">Copy</button></div>
+          <pre><code>gh attestation verify continues-linux-x64 --repo ankitsamaddar/cli-continues
+
+cosign verify-blob SHA256SUMS.txt \
+  --bundle SHA256SUMS.txt.sigstore.json \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+  --certificate-identity-regexp "^https://github\.com/ankitsamaddar/cli-continues/\.github/workflows/release\.yml@refs/tags/v"</code></pre>
+        </div>
       </section>
 
       <section id="local-build">

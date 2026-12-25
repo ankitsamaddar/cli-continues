@@ -9,7 +9,7 @@
   "summarySection": { "included": true, "collapsible": false, "defaultOpen": true },
   "issuesTableSection": { "included": true, "collapsible": true, "defaultOpen": true },
   "confidenceScoreSection": { "included": true, "collapsible": true, "defaultOpen": false },
-  "ignorePatterns": "dist/**\nnode_modules/**\n*.d.ts\npnpm-lock.yaml\npackage-lock.json\n*.tgz\ntest-fixtures/**\n**/__snapshots__/**\n*.generated.*\n.claude/**\n.windsurf/**\n.agents/**\n.github/**\nCHANGELOG.md\nskills-lock.json\ndemo.mp4",
+  "ignorePatterns": "dist/**\nnode_modules/**\n*.d.ts\nbun.lock\npackage-lock.json\n*.tgz\ntest-fixtures/**\n**/__snapshots__/**\n*.generated.*\n.claude/**\n.windsurf/**\n.agents/**\n.github/**\nCHANGELOG.md\nskills-lock.json\ndemo.mp4",
   "rules": [
     {
       "id": "registry-single-source-of-truth",
