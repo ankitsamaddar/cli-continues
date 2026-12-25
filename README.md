@@ -1,5 +1,14 @@
 # continues
 
+[![Release](https://img.shields.io/github/v/release/ankitsamaddar/cli-continues)](https://github.com/ankitsamaddar/cli-continues/releases/latest)
+[![Release Build](https://img.shields.io/github/actions/workflow/status/ankitsamaddar/cli-continues/release.yml?label=release)](https://github.com/ankitsamaddar/cli-continues/actions/workflows/release.yml)
+[![Docs Deploy](https://img.shields.io/github/actions/workflow/status/ankitsamaddar/cli-continues/pages.yml?label=docs)](https://ankitsamaddar.github.io/cli-continues/)
+[![Downloads](https://img.shields.io/github/downloads/ankitsamaddar/cli-continues/total)](https://github.com/ankitsamaddar/cli-continues/releases)
+[![Supported Tools](https://img.shields.io/badge/tools-31%20CLIs-blue)](#supported-tools-31)
+[![Native Writers](https://img.shields.io/badge/native%20writers-22%20(9%20verified)-brightgreen)](docs/native-modality-evidence.md)
+[![Built with Bun](https://img.shields.io/badge/built%20with-Bun-black?logo=bun)](https://bun.sh/)
+[![License](https://img.shields.io/github/license/ankitsamaddar/cli-continues)](LICENSE)
+
 `continues` reads local coding-agent session logs (read-only) and hands them off to another CLI agent, either as a markdown handoff file or as a new native session file.
 
 Supports **31 tools** (930 cross-tool paths) and ships standalone single-file binaries for Linux, macOS, and Windows.
