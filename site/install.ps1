@@ -67,8 +67,25 @@ try {
   $TmpSums = Join-Path $TempDir 'SHA256SUMS.txt'
 
   Write-Host "Downloading $Asset ($Tag)..." -ForegroundColor DarkGray
-  Invoke-WebRequest -Uri "$BaseUrl/$Asset" -OutFile $TmpExe -UseBasicParsing
-  Invoke-WebRequest -Uri "$BaseUrl/SHA256SUMS.txt" -OutFile $TmpSums -UseBasicParsing
+  if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
+    & curl.exe -fL --progress-bar "$BaseUrl/$Asset" -o $TmpExe
+    if ($LASTEXITCODE -ne 0) {
+      throw "Failed to download $Asset (curl exited with code $LASTEXITCODE)."
+    }
+    & curl.exe -fsSL "$BaseUrl/SHA256SUMS.txt" -o $TmpSums
+    if ($LASTEXITCODE -ne 0) {
+      throw "Failed to download SHA256SUMS.txt (curl exited with code $LASTEXITCODE)."
+    }
+  } else {
+    $PrevProgress = $ProgressPreference
+    $ProgressPreference = 'Continue'
+    try {
+      Invoke-WebRequest -Uri "$BaseUrl/$Asset" -OutFile $TmpExe -UseBasicParsing
+      Invoke-WebRequest -Uri "$BaseUrl/SHA256SUMS.txt" -OutFile $TmpSums -UseBasicParsing
+    } finally {
+      $ProgressPreference = $PrevProgress
+    }
+  }
 
   $MatchLine = Get-Content $TmpSums | Where-Object { $_ -match "\s$([Regex]::Escape($Asset))$" } | Select-Object -First 1
   if (-not $MatchLine) {

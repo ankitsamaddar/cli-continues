@@ -91,7 +91,7 @@ trap 'rm -rf "$TMP_DIR"' EXIT INT TERM
 
 BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
 echo "Downloading ${ASSET} (${TAG})..."
-curl -fsSL "${BASE_URL}/${ASSET}" -o "${TMP_DIR}/${ASSET}"
+curl -fL --progress-bar "${BASE_URL}/${ASSET}" -o "${TMP_DIR}/${ASSET}"
 curl -fsSL "${BASE_URL}/SHA256SUMS.txt" -o "${TMP_DIR}/SHA256SUMS.txt"
 
 EXPECTED=$(grep " ${ASSET}\$" "${TMP_DIR}/SHA256SUMS.txt" | awk '{print $1}' | head -n 1)
