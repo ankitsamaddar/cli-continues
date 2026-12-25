@@ -4,12 +4,13 @@
  * independent of real session files on the machine.
  */
 
-import * as fs from 'fs';
-import * as path from 'path';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ConversationMessage, SessionContext, SessionSource, UnifiedSession } from '../types/index.js';
 import { generateHandoffMarkdown, getSourceLabels } from '../utils/markdown.js';
 import {
+  createAgenttyFixture,
   createAmpFixture,
   createAntigravityFixture,
   createClaudeFixture,
@@ -18,14 +19,19 @@ import {
   createCopilotFixture,
   createCrushFixture,
   createCursorFixture,
+  createDevinFixture,
   createDroidFixture,
+  createFreebuffFixture,
   createGeminiFixture,
+  createJcodeFixture,
   createKiloCodeFixture,
   createKimiFixture,
   createKiroFixture,
+  createMistralVibeFixture,
   createOpenCodeSqliteFixture,
   createQwenCodeFixture,
   createRooCodeFixture,
+  createVscodeCopilotFixture,
   type FixtureDir,
 } from './fixtures/index.js';
 
@@ -52,8 +58,8 @@ function parseClaudeFixtureMessages(filePath: string): ConversationMessage[] {
           typeof parsed.message.content === 'string'
             ? parsed.message.content
             : parsed.message.content
-                .filter((c: any) => c.type === 'text' && c.text)
-                .map((c: any) => c.text)
+                .filter((c: { type?: unknown; text?: unknown }) => c.type === 'text' && typeof c.text === 'string')
+                .map((c: { text: string }) => c.text)
                 .join('\n');
         if (text && !text.startsWith('<') && !text.startsWith('/') && !text.includes('Session Handoff')) {
           messages.push({ role: 'user', content: text, timestamp: new Date(parsed.timestamp) });
@@ -63,8 +69,8 @@ function parseClaudeFixtureMessages(filePath: string): ConversationMessage[] {
           typeof parsed.message.content === 'string'
             ? parsed.message.content
             : parsed.message.content
-                .filter((c: any) => c.type === 'text' && c.text)
-                .map((c: any) => c.text)
+                .filter((c: { type?: unknown; text?: unknown }) => c.type === 'text' && typeof c.text === 'string')
+                .map((c: { text: string }) => c.text)
                 .join('\n');
         if (text) {
           messages.push({ role: 'assistant', content: text, timestamp: new Date(parsed.timestamp) });
@@ -110,12 +116,12 @@ function parseGeminiFixtureMessages(filePath: string): ConversationMessage[] {
       if (msg.content) {
         messages.push({ role: 'assistant', content: msg.content, timestamp: new Date(msg.timestamp) });
       } else if (msg.toolCalls?.length > 0) {
-        const toolNames = msg.toolCalls.map((t: any) => t.name).join(', ');
+        const toolNames = msg.toolCalls.map((t: { name: string }) => t.name).join(', ');
         messages.push({
           role: 'assistant',
           content: `[Used tools: ${toolNames}]`,
           timestamp: new Date(msg.timestamp),
-          toolCalls: msg.toolCalls.map((t: any) => ({ name: t.name, arguments: t.args })),
+          toolCalls: msg.toolCalls.map((t: { name: string; args: unknown }) => ({ name: t.name, arguments: t.args })),
         });
       }
     }
@@ -145,6 +151,60 @@ function parseCodexFixtureMessages(filePath: string): ConversationMessage[] {
       /* skip */
     }
   }
+  return messages;
+}
+
+function parseDevinFixtureMessages(dbPath: string, sessionId: string): ConversationMessage[] {
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(dbPath, { open: true, readOnly: true });
+  const messages: ConversationMessage[] = [];
+
+  try {
+    const rows = db
+      .prepare(
+        'SELECT node_id, parent_node_id, chat_message, created_at FROM message_nodes WHERE session_id = ? ORDER BY node_id ASC',
+      )
+      .all(sessionId) as Array<{
+      node_id: number;
+      parent_node_id: number | null;
+      chat_message: string;
+      created_at: number;
+    }>;
+
+    const byId = new Map(rows.map((row) => [row.node_id, row]));
+    // Walk the main chain (tip = max node_id) root-first, like the parser does.
+    const tip = Math.max(...rows.map((row) => row.node_id));
+    const chain: typeof rows = [];
+    const visited = new Set<number>();
+    let cursor: number | undefined = tip;
+    while (cursor !== undefined && !visited.has(cursor)) {
+      visited.add(cursor);
+      const row = byId.get(cursor);
+      if (!row) break;
+      chain.unshift(row);
+      cursor = row.parent_node_id ?? undefined;
+    }
+
+    for (const row of chain) {
+      let chat: { role?: string; content?: string };
+      try {
+        chat = JSON.parse(row.chat_message);
+      } catch {
+        continue;
+      }
+      if (chat.role !== 'user' && chat.role !== 'assistant') continue;
+      const text = (chat.content ?? '').trim();
+      if (!text) continue;
+      messages.push({
+        role: chat.role,
+        content: text,
+        timestamp: new Date(row.created_at * 1000),
+      });
+    }
+  } finally {
+    db.close();
+  }
+
   return messages;
 }
 
@@ -199,7 +259,7 @@ function parseOpenCodeFixtureMessages(dbPath: string, sessionId: string): Conver
   try {
     const msgRows = db
       .prepare('SELECT id, session_id, time_created, data FROM message WHERE session_id = ? ORDER BY time_created ASC')
-      .all(sessionId) as any[];
+      .all(sessionId) as { id: string; time_created: number; data: string }[];
 
     for (const msgRow of msgRows) {
       const msgData = JSON.parse(msgRow.data);
@@ -207,12 +267,12 @@ function parseOpenCodeFixtureMessages(dbPath: string, sessionId: string): Conver
 
       const partRows = db
         .prepare('SELECT data FROM part WHERE message_id = ? ORDER BY time_created ASC')
-        .all(msgRow.id) as any[];
+        .all(msgRow.id) as { data: string }[];
 
       let text = '';
       for (const partRow of partRows) {
         const partData = JSON.parse(partRow.data);
-        if (partData.type === 'text' && partData.text) text += partData.text + '\n';
+        if (partData.type === 'text' && partData.text) text += `${partData.text}\n`;
       }
 
       if (text.trim()) {
@@ -384,8 +444,8 @@ function parseKimiFixtureMessages(filePath: string): ConversationMessage[] {
         typeof parsed.content === 'string'
           ? parsed.content
           : (parsed.content || [])
-              .filter((b: any) => b?.type === 'text' && typeof b.text === 'string')
-              .map((b: any) => b.text)
+              .filter((b: { type?: unknown; text?: unknown }) => b?.type === 'text' && typeof b.text === 'string')
+              .map((b: { text: string }) => b.text)
               .join('\n');
 
       if (!text) continue;
@@ -413,8 +473,8 @@ function parseQwenCodeFixtureMessages(filePath: string): ConversationMessage[] {
       if (parsed.type !== 'user' && parsed.type !== 'assistant') continue;
 
       const text = (parsed.message?.parts || [])
-        .filter((p: any) => p?.text)
-        .map((p: any) => p.text)
+        .filter((p: { text?: unknown }) => p?.text)
+        .map((p: { text: string }) => p.text)
         .join('\n');
 
       if (!text) continue;
@@ -459,7 +519,13 @@ beforeAll(() => {
   fixtures['kilo-code'] = createKiloCodeFixture();
   fixtures.antigravity = createAntigravityFixture();
   fixtures['qwen-code'] = createQwenCodeFixture();
+  fixtures['mistral-vibe'] = createMistralVibeFixture();
+  fixtures.jcode = createJcodeFixture();
+  fixtures.freebuff = createFreebuffFixture();
+  fixtures.agentty = createAgenttyFixture();
+  fixtures['vscode-copilot'] = createVscodeCopilotFixture();
   fixtures.crush = createCrushFixture();
+  fixtures.devin = createDevinFixture();
 
   // Build contexts from fixtures
   const now = new Date();
@@ -738,6 +804,31 @@ beforeAll(() => {
     markdown: generateHandoffMarkdown(crushSession, crushMsgs, [], [], []),
   };
 
+  // Devin (SQLite) — driven by the shared createDevinFixture()
+  const devinDbPath = path.join(fixtures.devin.root, 'sessions.db');
+  const devinSession: UnifiedSession = {
+    id: 'test-devin-session-1',
+    source: 'devin',
+    cwd: '/home/user/project',
+    repo: 'user/project',
+    lines: 8,
+    bytes: 0,
+    createdAt: now,
+    updatedAt: now,
+    originalPath: devinDbPath,
+    summary: 'Fix auth bug',
+    model: 'claude-opus-4-6',
+  };
+  const devinMsgs = parseDevinFixtureMessages(devinDbPath, 'test-devin-session-1');
+  contexts.devin = {
+    session: devinSession,
+    recentMessages: devinMsgs,
+    filesModified: [],
+    pendingTasks: [],
+    toolSummaries: [],
+    markdown: generateHandoffMarkdown(devinSession, devinMsgs, [], [], []),
+  };
+
   // Cline
   const clineFile = fs
     .readdirSync(fixtures.cline.root, { recursive: true })
@@ -906,6 +997,145 @@ beforeAll(() => {
     toolSummaries: [],
     markdown: generateHandoffMarkdown(qwenCodeSession, qwenCodeMsgs, [], [], []),
   };
+
+  // Pi-family CLIs share the same JSONL session format.
+  for (const source of ['pi', 'omp', 'cmd'] as const) {
+    const session: UnifiedSession = {
+      id: `test-${source}-session-1`,
+      source,
+      cwd: '/home/user/project',
+      repo: 'user/project',
+      lines: 2,
+      bytes: 500,
+      createdAt: now,
+      updatedAt: now,
+      originalPath: `/tmp/test-${source}-session.jsonl`,
+      summary: 'Fix auth bug',
+      model: 'claude-sonnet-4',
+    };
+    const messages: ConversationMessage[] = [
+      { role: 'user', content: 'Fix the authentication bug' },
+      { role: 'assistant', content: 'The token validation was missing.' },
+    ];
+    contexts[source] = {
+      session,
+      recentMessages: messages,
+      filesModified: [],
+      pendingTasks: [],
+      toolSummaries: [],
+      markdown: generateHandoffMarkdown(session, messages, [], [], []),
+    };
+  }
+
+  // VS Code Copilot
+  const vscodeCopilotFile = fs
+    .readdirSync(fixtures['vscode-copilot'].root, { recursive: true })
+    .map((f) => path.join(fixtures['vscode-copilot'].root, f as string))
+    .find((f) => f.endsWith('.json') && f.includes('chatSessions'))!;
+  const vscodeCopilotData = JSON.parse(fs.readFileSync(vscodeCopilotFile, 'utf-8'));
+  const vscodeCopilotSession: UnifiedSession = {
+    id: 'test-vscode-copilot-session-1',
+    source: 'vscode-copilot',
+    cwd: '/home/user/project',
+    lines: 4,
+    bytes: fs.statSync(vscodeCopilotFile).size,
+    createdAt: new Date(vscodeCopilotData.creationDate),
+    updatedAt: new Date(vscodeCopilotData.lastMessageDate),
+    originalPath: vscodeCopilotFile,
+    summary: 'Fix auth bug',
+    model: 'GPT-4.1',
+  };
+  const vscodeCopilotMsgs: ConversationMessage[] = vscodeCopilotData.requests.flatMap(
+    (req: { message?: { text?: string }; response?: Array<{ value?: string; kind?: string }>; timestamp?: number }) => {
+      const msgs: ConversationMessage[] = [];
+      const userText = req.message?.text?.trim() ?? '';
+      if (userText)
+        msgs.push({ role: 'user', content: userText, timestamp: req.timestamp ? new Date(req.timestamp) : undefined });
+      const assistantText = (req.response ?? [])
+        .filter((p) => p.kind !== 'inlineReference' && typeof p.value === 'string')
+        .map((p) => p.value as string)
+        .join('')
+        .trim();
+      if (assistantText)
+        msgs.push({
+          role: 'assistant',
+          content: assistantText,
+          timestamp: req.timestamp ? new Date(req.timestamp) : undefined,
+        });
+      return msgs;
+    },
+  );
+  contexts['vscode-copilot'] = {
+    session: vscodeCopilotSession,
+    recentMessages: vscodeCopilotMsgs,
+    filesModified: [],
+    pendingTasks: [],
+    toolSummaries: [],
+    markdown: generateHandoffMarkdown(vscodeCopilotSession, vscodeCopilotMsgs, [], [], []),
+  };
+
+  // Mistral Vibe
+  const mistralVibeSessionDir = fs
+    .readdirSync(fixtures['mistral-vibe'].root, { withFileTypes: true })
+    .find((d) => d.isDirectory())!;
+  const mistralVibeDir = path.join(fixtures['mistral-vibe'].root, mistralVibeSessionDir.name);
+  const mistralVibeMeta = JSON.parse(fs.readFileSync(path.join(mistralVibeDir, 'meta.json'), 'utf-8'));
+  const mistralVibeLines = fs
+    .readFileSync(path.join(mistralVibeDir, 'messages.jsonl'), 'utf-8')
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l));
+  const mistralVibeSession: UnifiedSession = {
+    id: mistralVibeMeta.session_id,
+    source: 'mistral-vibe',
+    cwd: mistralVibeMeta.environment.working_directory,
+    lines: 4,
+    bytes: fs.statSync(path.join(mistralVibeDir, 'messages.jsonl')).size,
+    createdAt: new Date(mistralVibeMeta.start_time),
+    updatedAt: new Date(mistralVibeMeta.end_time),
+    originalPath: mistralVibeDir,
+    summary: 'Fix auth bug',
+    model: mistralVibeMeta.config.active_model,
+  };
+  const mistralVibeMsgs: ConversationMessage[] = mistralVibeLines
+    .filter((m: any) => (m.role === 'user' || m.role === 'assistant') && !m.injected && m.content?.trim())
+    .map((m: any) => ({ role: m.role as 'user' | 'assistant', content: m.content.trim() }));
+  contexts['mistral-vibe'] = {
+    session: mistralVibeSession,
+    recentMessages: mistralVibeMsgs,
+    filesModified: [],
+    pendingTasks: [],
+    toolSummaries: [],
+    markdown: generateHandoffMarkdown(mistralVibeSession, mistralVibeMsgs, [], [], []),
+  };
+
+  // JCode, Freebuff & Agentty
+  for (const source of ['jcode', 'freebuff', 'agentty'] as const) {
+    const session: UnifiedSession = {
+      id: `test-${source}-session-1`,
+      source,
+      cwd: '/home/user/project',
+      repo: 'user/project',
+      lines: 2,
+      bytes: 500,
+      createdAt: now,
+      updatedAt: now,
+      originalPath: fixtures[source].root,
+      summary: 'Fix auth bug',
+    };
+    const messages: ConversationMessage[] = [
+      { role: 'user', content: 'Fix the authentication bug in login.ts' },
+      { role: 'assistant', content: 'I found the issue in login.ts.' },
+    ];
+    contexts[source] = {
+      session,
+      recentMessages: messages,
+      filesModified: [],
+      pendingTasks: [],
+      toolSummaries: [],
+      markdown: generateHandoffMarkdown(session, messages, [], [], []),
+    };
+  }
 });
 
 afterAll(() => {
@@ -1051,6 +1281,19 @@ describe('Low-Level Fixture Parsing', () => {
       expect(msg.content).not.toContain('tool_result');
     }
   });
+
+  it('Devin: extracts user and assistant text messages from the main chain', () => {
+    const msgs = contexts.devin.recentMessages;
+    expect(msgs.length).toBe(4);
+    expect(msgs[0].role).toBe('user');
+    expect(msgs[0].content).toContain('Fix the authentication bug');
+    expect(msgs[1].role).toBe('assistant');
+    expect(msgs[1].content).toContain('token validation was missing');
+    expect(msgs[2].role).toBe('user');
+    expect(msgs[2].content).toContain('error handling');
+    expect(msgs[3].role).toBe('assistant');
+    expect(msgs[3].content).toContain('try-catch');
+  });
 });
 
 // ─── Shared Markdown Generator Tests ────────────────────────────────────────
@@ -1112,7 +1355,7 @@ describe('Shared generateHandoffMarkdown', () => {
       originalPath: '/tmp',
     };
     const md = generateHandoffMarkdown(session, [longMsg], [], [], []);
-    expect(md).toContain('A'.repeat(500) + '…');
+    expect(md).toContain(`${'A'.repeat(500)}…`);
     expect(md).not.toContain('A'.repeat(501));
   });
 

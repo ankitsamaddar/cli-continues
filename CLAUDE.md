@@ -9,17 +9,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Build & Development Commands
 
 ```bash
-pnpm install              # Install dependencies
-pnpm run build            # TypeScript compile (tsc) → dist/
-pnpm run dev              # Run with tsx (no build step)
-pnpm test                 # Run unit tests (vitest)
-pnpm run test:watch       # Watch mode
-pnpm run link             # Build + pnpm link --global (local testing as `continues` / `cont`)
+bun install               # Install dependencies
+bun run build             # TypeScript compile (tsc) → dist/
+bun run dev               # Run with tsx (no build step)
+bun run test              # Run unit tests (vitest)
+bun run test:watch        # Watch mode
+bun run link              # Build + bun link (local testing as `continues` / `cont`)
 ```
 
 Run a single test file:
 ```bash
-npx vitest run src/__tests__/unit-conversions.test.ts
+bunx vitest run src/__tests__/unit-conversions.test.ts
 ```
 
 Requires **Node.js 22+** (uses built-in `node:sqlite` for OpenCode parsing).
@@ -53,7 +53,7 @@ CLI (src/cli.ts) → Registry (src/parsers/registry.ts) → Index (src/utils/ind
 
 7. **Markdown Generator** (`src/utils/markdown.ts`): `generateHandoffMarkdown()` takes parsed session data and produces the structured handoff document with overview table, tool activity, key decisions, recent conversation, files modified, and pending tasks.
 
-8. **Resume** (`src/utils/resume.ts`): Handles both native resume (same tool) and cross-tool handoff. Uses the adapter registry for CLI binary names and argument patterns. For cross-tool: extracts context, saves `.continues-handoff.md` to project dir, then spawns the target CLI with the inline or reference prompt.
+8. **Resume** (`src/utils/resume.ts`): Handles both native resume (same tool) and cross-tool handoff. Uses the adapter registry for CLI binary names and argument patterns. For cross-tool: extracts context, saves `.continues-handoff-<session-id>.md` to project dir, then spawns the target CLI with the inline or reference prompt.
 
 ### Types
 

@@ -42,8 +42,8 @@ import { EDIT_TOOLS, READ_TOOLS, SHELL_TOOLS, TOOL_NAMES, WRITE_TOOLS } from '..
 // ── tool-names.ts ────────────────────────────────────────────────────────────
 
 describe('TOOL_NAMES', () => {
-  it('contains exactly 16 tools', () => {
-    expect(TOOL_NAMES).toHaveLength(16);
+  it('contains exactly 25 tools', () => {
+    expect(TOOL_NAMES).toHaveLength(25);
   });
 
   it('includes all known tools', () => {
@@ -64,6 +64,15 @@ describe('TOOL_NAMES', () => {
       'antigravity',
       'kimi',
       'qwen-code',
+      'pi',
+      'omp',
+      'devin',
+      'cmd',
+      'mistral-vibe',
+      'vscode-copilot',
+      'jcode',
+      'freebuff',
+      'agentty',
     ];
     expect([...TOOL_NAMES]).toEqual(expected);
   });
@@ -86,6 +95,7 @@ describe('Canonical tool name sets', () => {
 
   it('WRITE_TOOLS contains Write and create aliases', () => {
     expect(WRITE_TOOLS.has('Write')).toBe(true);
+    expect(WRITE_TOOLS.has('write')).toBe(true);
     expect(WRITE_TOOLS.has('create')).toBe(true);
     expect(WRITE_TOOLS.has('create_file')).toBe(true);
   });

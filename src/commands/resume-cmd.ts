@@ -5,7 +5,7 @@ import { formatSessionColored } from '../display/format.js';
 import { isSessionSource, type SessionSource, TOOL_NAMES } from '../types/index.js';
 import type { HandoffForwardingOptions } from '../utils/forward-flags.js';
 import { findSession, formatSession, getAllSessions } from '../utils/index.js';
-import { getResumeCommand, resolveCrossToolForwarding, resume } from '../utils/resume.js';
+import { enterSessionDir, getResumeCommand, resolveCrossToolForwarding, resume } from '../utils/resume.js';
 import { selectTargetTool, showForwardingWarnings } from './_shared.js';
 
 /**
@@ -16,17 +16,24 @@ export async function resumeCommand(
   options: {
     in?: string;
     reference?: boolean;
+    tui?: boolean;
     noTui?: boolean;
     preset?: string;
     configPath?: string;
     chain?: boolean;
     debugPrompt?: boolean;
+    open?: boolean;
+    noOpen?: boolean;
+    copy?: boolean;
+    until?: string;
+    native?: boolean;
   },
   context: { isTTY: boolean },
   forwarding?: HandoffForwardingOptions,
 ): Promise<void> {
   try {
-    const spinner = context.isTTY && !options.noTui ? ora('Finding session...').start() : null;
+    const noTui = options.tui === false || options.noTui === true;
+    const spinner = context.isTTY && !noTui ? ora('Finding session...').start() : null;
     const session = await findSession(sessionId);
     if (spinner) spinner.stop();
 
@@ -70,6 +77,10 @@ export async function resumeCommand(
       configPath: options.configPath,
       chain: options.chain,
       debugPrompt: options.debugPrompt,
+      noOpen: options.open === false || options.noOpen === true,
+      copy: options.copy,
+      until: options.until ? Number.parseInt(options.until, 10) || undefined : undefined,
+      native: options.native,
     };
 
     if (options.debugPrompt && !target) {
@@ -84,7 +95,7 @@ export async function resumeCommand(
     };
 
     // In non-interactive mode, just resume directly
-    if (!context.isTTY || options.noTui) {
+    if (!context.isTTY || noTui) {
       const effectiveForwarding = forwardingFor(target);
       if (target && effectiveForwarding) {
         const resolved = resolveCrossToolForwarding(target, effectiveForwarding);
@@ -97,7 +108,7 @@ export async function resumeCommand(
         console.log();
       }
 
-      if (session.cwd) process.chdir(session.cwd);
+      enterSessionDir(session);
       await resume(session, target, mode, effectiveForwarding, contextOptions);
       return;
     }
@@ -123,7 +134,7 @@ export async function resumeCommand(
         clack.outro(`Launching ${selectedTarget}`);
       }
 
-      if (session.cwd) process.chdir(session.cwd);
+      enterSessionDir(session);
       await resume(session, selectedTarget, mode, effectiveForwarding, contextOptions);
     } else {
       // Target specified, just resume
@@ -139,7 +150,7 @@ export async function resumeCommand(
         console.log();
       }
 
-      if (session.cwd) process.chdir(session.cwd);
+      enterSessionDir(session);
       await resume(session, target, mode, effectiveForwarding, contextOptions);
     }
   } catch (error) {

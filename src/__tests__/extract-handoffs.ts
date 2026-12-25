@@ -3,41 +3,59 @@
  * Saves to ~/.continues/e2e-test-results/handoff-from-{source}.md
  */
 
-import * as fs from 'fs';
-import * as path from 'path';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import {
+  extractAgenttyContext,
   extractAmpContext,
   extractAntigravityContext,
   extractClaudeContext,
   extractClineContext,
   extractCodexContext,
+  extractCommandCodeContext,
   extractCopilotContext,
   extractCrushContext,
   extractCursorContext,
+  extractDevinContext,
   extractDroidContext,
+  extractFreebuffContext,
   extractGeminiContext,
+  extractJcodeContext,
   extractKiloCodeContext,
   extractKimiContext,
   extractKiroContext,
+  extractMistralVibeContext,
+  extractOmpContext,
   extractOpenCodeContext,
+  extractPiContext,
   extractQwenCodeContext,
   extractRooCodeContext,
+  extractVscodeCopilotContext,
+  parseAgenttySessions,
   parseAmpSessions,
   parseAntigravitySessions,
   parseClaudeSessions,
   parseClineSessions,
   parseCodexSessions,
+  parseCommandCodeSessions,
   parseCopilotSessions,
   parseCrushSessions,
   parseCursorSessions,
+  parseDevinSessions,
   parseDroidSessions,
+  parseFreebuffSessions,
   parseGeminiSessions,
+  parseJcodeSessions,
   parseKiloCodeSessions,
   parseKimiSessions,
   parseKiroSessions,
+  parseMistralVibeSessions,
+  parseOmpSessions,
   parseOpenCodeSessions,
+  parsePiSessions,
   parseQwenCodeSessions,
   parseRooCodeSessions,
+  parseVscodeCopilotSessions,
 } from '../parsers/index.js';
 import type { SessionContext, SessionSource, UnifiedSession } from '../types/index.js';
 
@@ -60,7 +78,16 @@ const ALL_SOURCES: SessionSource[] = [
   'kilo-code',
   'antigravity',
   'kimi',
+  'mistral-vibe',
   'qwen-code',
+  'pi',
+  'omp',
+  'devin',
+  'cmd',
+  'vscode-copilot',
+  'jcode',
+  'freebuff',
+  'agentty',
 ];
 
 const parsers: Record<SessionSource, () => Promise<UnifiedSession[]>> = {
@@ -79,7 +106,16 @@ const parsers: Record<SessionSource, () => Promise<UnifiedSession[]>> = {
   'kilo-code': parseKiloCodeSessions,
   antigravity: parseAntigravitySessions,
   kimi: parseKimiSessions,
+  'mistral-vibe': parseMistralVibeSessions,
   'qwen-code': parseQwenCodeSessions,
+  pi: parsePiSessions,
+  omp: parseOmpSessions,
+  devin: parseDevinSessions,
+  cmd: parseCommandCodeSessions,
+  'vscode-copilot': parseVscodeCopilotSessions,
+  jcode: parseJcodeSessions,
+  freebuff: parseFreebuffSessions,
+  agentty: parseAgenttySessions,
 };
 
 const extractors: Record<SessionSource, (s: UnifiedSession) => Promise<SessionContext>> = {
@@ -98,7 +134,16 @@ const extractors: Record<SessionSource, (s: UnifiedSession) => Promise<SessionCo
   'kilo-code': extractKiloCodeContext,
   antigravity: extractAntigravityContext,
   kimi: extractKimiContext,
+  'mistral-vibe': extractMistralVibeContext,
   'qwen-code': extractQwenCodeContext,
+  pi: extractPiContext,
+  omp: extractOmpContext,
+  devin: extractDevinContext,
+  cmd: extractCommandCodeContext,
+  'vscode-copilot': extractVscodeCopilotContext,
+  jcode: extractJcodeContext,
+  freebuff: extractFreebuffContext,
+  agentty: extractAgenttyContext,
 };
 
 async function main() {

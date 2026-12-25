@@ -11,43 +11,61 @@
  *   copilot -i "prompt" (falls back to stdin)
  */
 
-import { execSync } from 'child_process';
-import * as fs from 'fs';
-import * as path from 'path';
+import { execSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  extractAgenttyContext,
   extractAmpContext,
   extractAntigravityContext,
   extractClaudeContext,
   extractClineContext,
   extractCodexContext,
+  extractCommandCodeContext,
   extractCopilotContext,
   extractCrushContext,
   extractCursorContext,
+  extractDevinContext,
   extractDroidContext,
+  extractFreebuffContext,
   extractGeminiContext,
+  extractJcodeContext,
   extractKiloCodeContext,
   extractKimiContext,
   extractKiroContext,
+  extractMistralVibeContext,
+  extractOmpContext,
   extractOpenCodeContext,
+  extractPiContext,
   extractQwenCodeContext,
   extractRooCodeContext,
+  extractVscodeCopilotContext,
+  parseAgenttySessions,
   parseAmpSessions,
   parseAntigravitySessions,
   parseClaudeSessions,
   parseClineSessions,
   parseCodexSessions,
+  parseCommandCodeSessions,
   parseCopilotSessions,
   parseCrushSessions,
   parseCursorSessions,
+  parseDevinSessions,
   parseDroidSessions,
+  parseFreebuffSessions,
   parseGeminiSessions,
+  parseJcodeSessions,
   parseKiloCodeSessions,
   parseKimiSessions,
   parseKiroSessions,
+  parseMistralVibeSessions,
+  parseOmpSessions,
   parseOpenCodeSessions,
+  parsePiSessions,
   parseQwenCodeSessions,
   parseRooCodeSessions,
+  parseVscodeCopilotSessions,
 } from '../parsers/index.js';
 import type { SessionContext, SessionSource, UnifiedSession } from '../types/index.js';
 import { WHICH_CMD } from '../utils/platform.js';
@@ -68,7 +86,16 @@ const ALL_SOURCES: SessionSource[] = [
   'kilo-code',
   'antigravity',
   'kimi',
+  'mistral-vibe',
   'qwen-code',
+  'pi',
+  'omp',
+  'devin',
+  'cmd',
+  'vscode-copilot',
+  'jcode',
+  'freebuff',
+  'agentty',
 ];
 
 const parsers: Record<SessionSource, () => Promise<UnifiedSession[]>> = {
@@ -87,7 +114,16 @@ const parsers: Record<SessionSource, () => Promise<UnifiedSession[]>> = {
   'kilo-code': parseKiloCodeSessions,
   antigravity: parseAntigravitySessions,
   kimi: parseKimiSessions,
+  'mistral-vibe': parseMistralVibeSessions,
   'qwen-code': parseQwenCodeSessions,
+  pi: parsePiSessions,
+  omp: parseOmpSessions,
+  devin: parseDevinSessions,
+  cmd: parseCommandCodeSessions,
+  'vscode-copilot': parseVscodeCopilotSessions,
+  jcode: parseJcodeSessions,
+  freebuff: parseFreebuffSessions,
+  agentty: parseAgenttySessions,
 };
 
 const extractors: Record<SessionSource, (s: UnifiedSession) => Promise<SessionContext>> = {
@@ -106,7 +142,16 @@ const extractors: Record<SessionSource, (s: UnifiedSession) => Promise<SessionCo
   'kilo-code': extractKiloCodeContext,
   antigravity: extractAntigravityContext,
   kimi: extractKimiContext,
+  'mistral-vibe': extractMistralVibeContext,
   'qwen-code': extractQwenCodeContext,
+  pi: extractPiContext,
+  omp: extractOmpContext,
+  devin: extractDevinContext,
+  cmd: extractCommandCodeContext,
+  'vscode-copilot': extractVscodeCopilotContext,
+  jcode: extractJcodeContext,
+  freebuff: extractFreebuffContext,
+  agentty: extractAgenttyContext,
 };
 
 // Results directory
@@ -185,8 +230,9 @@ function runTool(tool: SessionSource, prompt: string, cwd: string): string {
     });
 
     return output.trim();
-  } catch (err: any) {
-    return `ERROR: ${err.message?.slice(0, 500) || 'unknown error'}`;
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return `ERROR: ${message.slice(0, 500) || 'unknown error'}`;
   } finally {
     try {
       fs.unlinkSync(tmpFile);
@@ -297,7 +343,16 @@ describe('E2E: 20 Cross-Tool Conversion Paths', () => {
           'kilo-code': 'Kilo Code',
           antigravity: 'Antigravity',
           kimi: 'Kimi CLI',
+          'mistral-vibe': 'Mistral Vibe',
           'qwen-code': 'Qwen Code',
+          pi: 'Pi Coding Agent',
+          omp: 'Oh My Pi',
+          devin: 'Devin CLI',
+          cmd: 'CommandCode',
+          'vscode-copilot': 'VS Code Copilot',
+          jcode: 'JCode',
+          freebuff: 'Freebuff',
+          agentty: 'Agentty',
         };
         const sourceLabel = sourceLabels[source];
 

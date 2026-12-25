@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ankitsamaddar/cli-continues/main/.continues.schema.json
+preset: standard
+# recentMessages: 10
+# maxMessageChars: 500
+# shell:
+#   maxSamples: 8
+#   stdoutLines: 5
+#   stderrLines: 5
+#   maxChars: 2000
+# write:
+#   maxSamples: 5
+#   diffLines: 200
+#   maxChars: 5000
+# edit:
+#   maxSamples: 5
+#   diffLines: 200
+#   maxChars: 5000

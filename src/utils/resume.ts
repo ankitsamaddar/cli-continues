@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { VerbosityConfig } from '../config/index.js';
@@ -7,12 +7,14 @@ import { ToolNotAvailableError, UnknownSourceError } from '../errors.js';
 import { logger } from '../logger.js';
 import { ALL_TOOLS, adapters } from '../parsers/registry.js';
 import type { SessionContext, SessionSource, UnifiedSession } from '../types/index.js';
+import { hasNativeWriter, writeNativeSession } from '../writers/index.js';
 import {
   type ForwardResolution,
   formatForwardArgs,
   type HandoffForwardingOptions,
   resolveTargetForwarding,
 } from './forward-flags.js';
+import { buildGitSnapshotMarkdown } from './git-snapshot.js';
 import { extractContext, saveContext } from './index.js';
 import { getSourceLabels, safePath } from './markdown.js';
 import { IS_WINDOWS, WHICH_CMD } from './platform.js';
@@ -22,6 +24,20 @@ export interface HandoffContextOptions {
   configPath?: string;
   chain?: boolean;
   debugPrompt?: boolean;
+  noOpen?: boolean;
+  copy?: boolean;
+  until?: number;
+  native?: boolean;
+}
+
+/**
+ * User default args for every launch of a tool, from CONTINUES_<TOOL>_ARGS
+ * (e.g. CONTINUES_CLAUDE_ARGS="--dangerously-skip-permissions").
+ */
+export function configuredToolArgs(tool: SessionSource): string[] {
+  // ponytail: whitespace split, no quoting; add a shell-words parser if someone needs spaces inside an arg
+  const raw = process.env[`CONTINUES_${tool.toUpperCase().replace(/-/g, '_')}_ARGS`]?.trim();
+  return raw ? raw.split(/\s+/) : [];
 }
 
 export function getToolBinaryCandidates(tool: SessionSource): string[] {
@@ -116,14 +132,37 @@ function resolveHandoffConfig(options?: HandoffContextOptions): VerbosityConfig 
 }
 
 /**
+ * Directory to launch the target CLI in: the session's own cwd, or the current
+ * directory when that folder has since been deleted (spawn would fail with ENOENT).
+ */
+export function launchCwd(session: UnifiedSession): string {
+  if (!session.cwd) return process.cwd();
+  if (fs.existsSync(session.cwd)) return session.cwd;
+  console.warn(`Session folder ${session.cwd} no longer exists; launching in ${process.cwd()}`);
+  return process.cwd();
+}
+
+/** chdir into the session's folder when it still exists (launchCwd warns when it doesn't). */
+export function enterSessionDir(session: UnifiedSession): void {
+  if (session.cwd && fs.existsSync(session.cwd)) process.chdir(session.cwd);
+}
+
+/**
  * Resume a session using native CLI commands
  */
 export async function nativeResume(session: UnifiedSession): Promise<void> {
-  const cwd = session.cwd || process.cwd();
+  const cwd = launchCwd(session);
   const adapter = adapters[session.source];
   if (!adapter) throw new UnknownSourceError(session.source);
   const binaryName = await requireToolBinaryName(session.source);
-  await runCommand(binaryName, adapter.nativeResumeArgs(session), cwd);
+  await runCommand(binaryName, [...adapter.nativeResumeArgs(session), ...configuredToolArgs(session.source)], cwd);
+}
+
+/**
+ * Handoff file name, per session so concurrent handoffs in one directory don't overwrite each other
+ */
+export function handoffFileName(session: UnifiedSession): string {
+  return `.continues-handoff-${session.id.replace(/[^\w.-]/g, '_')}.md`;
 }
 
 /**
@@ -140,10 +179,44 @@ export async function crossToolResume(
   if (!adapter) throw new UnknownSourceError(target);
 
   const context = await extractContext(session, resolveHandoffConfig(contextOptions));
-  const cwd = session.cwd || process.cwd();
+  const cwd = launchCwd(session);
+
+  if (contextOptions?.until && contextOptions.until > 0 && contextOptions.until < context.recentMessages.length) {
+    context.recentMessages = context.recentMessages.slice(0, contextOptions.until);
+    context.markdown += `\n\n> **Branched**: truncated to the first ${contextOptions.until} extracted message(s).\n`;
+  }
+
+  const gitSnapshot = buildGitSnapshotMarkdown(cwd);
+  if (gitSnapshot) {
+    context.markdown = `${context.markdown}\n\n${gitSnapshot}\n`;
+  }
+
+  if (contextOptions?.native) {
+    if (hasNativeWriter(target)) {
+      const created = writeNativeSession(target, context);
+      if (created) {
+        console.log(`Created native ${adapter.label} session: ${created.id}`);
+        console.log(`  Path: ${created.path}`);
+        if (contextOptions.noOpen) return;
+        const binaryName = await requireToolBinaryName(target);
+        const nativeSession: UnifiedSession = {
+          ...session,
+          id: created.id,
+          source: target,
+          originalPath: created.path,
+        };
+        await runCommand(binaryName, [...adapter.nativeResumeArgs(nativeSession), ...configuredToolArgs(target)], cwd);
+        return;
+      }
+    } else {
+      console.log(
+        `No native session writer for ${adapter.label} yet — falling back to markdown handoff (.continues-handoff-*.md).`,
+      );
+    }
+  }
 
   // Always save handoff file to project directory (for sandboxed tools like Gemini)
-  const localPath = path.join(cwd, '.continues-handoff.md');
+  const localPath = path.join(cwd, handoffFileName(session));
   let handoffWritten = false;
   try {
     fs.writeFileSync(localPath, context.markdown);
@@ -155,7 +228,7 @@ export async function crossToolResume(
   // Also save to global directory as backup
   saveContext(context);
 
-  // On Windows the prompt references .continues-handoff.md — the write must succeed
+  // On Windows the prompt references the handoff file — the write must succeed
   if (IS_WINDOWS && !handoffWritten) {
     throw new Error(
       `Failed to write handoff file to ${localPath}. Cross-tool resume on Windows requires this file. Check directory permissions.`,
@@ -174,10 +247,74 @@ export async function crossToolResume(
     return;
   }
 
+  if (contextOptions?.copy) {
+    const pastePrompt = IS_WINDOWS ? prompt : buildWindowsSafePrompt(session);
+    const copied = copyToClipboard(pastePrompt);
+    console.log(
+      copied
+        ? `Copied handoff prompt to clipboard (${handoffFileName(session)}).`
+        : `Could not access clipboard. Handoff saved to ${handoffFileName(session)}.`,
+    );
+  }
+
+  if (contextOptions?.noOpen) {
+    console.log(`Handoff saved to ${localPath}`);
+    return;
+  }
+
   const binaryName = await requireToolBinaryName(target);
   const resolved = resolveCrossToolForwarding(target, forwarding);
   const defaultInitArgs = getDefaultHandoffInitArgs(target, resolved.extraArgs);
-  await runCommand(binaryName, [...defaultInitArgs, ...resolved.extraArgs, ...adapter.crossToolArgs(prompt, cwd)], cwd);
+  const targetArgs = adapter.crossToolArgs(prompt, cwd);
+
+  if (targetArgs.length === 0) {
+    const pastePrompt = IS_WINDOWS ? prompt : buildWindowsSafePrompt(session);
+    const copied = copyToClipboard(pastePrompt);
+    console.log(`\nHandoff saved to ${handoffFileName(session)}`);
+    if (copied) {
+      console.log(
+        `${adapter.label} does not accept a CLI prompt — copied the handoff prompt to your clipboard. Paste it once ${adapter.label} opens.\n`,
+      );
+    } else {
+      console.log(
+        `${adapter.label} does not accept a CLI prompt. Paste this once ${adapter.label} opens:\n\n  ${pastePrompt}\n`,
+      );
+    }
+  }
+
+  await runCommand(
+    binaryName,
+    [...defaultInitArgs, ...configuredToolArgs(target), ...resolved.extraArgs, ...targetArgs],
+    cwd,
+  );
+}
+
+function copyToClipboard(text: string): boolean {
+  const candidates: Array<[string, string[]]> =
+    process.platform === 'win32'
+      ? [['clip', []]]
+      : process.platform === 'darwin'
+        ? [['pbcopy', []]]
+        : [
+            ['wl-copy', []],
+            ['xclip', ['-selection', 'clipboard']],
+            ['xsel', ['--clipboard', '--input']],
+          ];
+
+  for (const [cmd, args] of candidates) {
+    try {
+      const res = spawnSync(cmd, args, {
+        input: text,
+        encoding: 'utf-8',
+        stdio: ['pipe', 'ignore', 'ignore'],
+        timeout: 2000,
+      });
+      if (!res.error && res.status === 0) return true;
+    } catch (err) {
+      logger.debug('clipboard: command failed', cmd, err);
+    }
+  }
+  return false;
 }
 
 /**
@@ -200,21 +337,22 @@ function buildInlinePrompt(context: SessionContext, session: UnifiedSession): st
  */
 function buildReferencePrompt(session: UnifiedSession): string {
   const sourceLabel = getSourceLabels()[session.source] || session.source;
+  const file = handoffFileName(session);
 
   return [
     `# 🔄 Session Handoff`,
     ``,
-    `Picking up a coding session from **${sourceLabel}**. The full context is in \`.continues-handoff.md\`.`,
+    `Picking up a coding session from **${sourceLabel}**. The full context is in \`${file}\`.`,
     ``,
     `| Detail | Value |`,
     `|--------|-------|`,
     `| Previous tool | ${sourceLabel} |`,
     `| Working directory | \`${session.cwd}\` |`,
     session.originalPath ? `| Original session file | \`${safePath(session.originalPath)}\` |` : '',
-    `| Context file | \`.continues-handoff.md\` |`,
+    `| Context file | \`${file}\` |`,
     session.summary ? `| Last task | ${session.summary.slice(0, 80)} |` : '',
     ``,
-    `Read \`.continues-handoff.md\` first, then continue the work.`,
+    `Read \`${file}\` first to load the session context, and wait for my instructions.`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -228,11 +366,11 @@ function buildReferencePrompt(session: UnifiedSession): string {
  * metacharacters (`|`, `&`, `>`, `<`, `^`, `%`, `!`, backticks, `"`).
  * Additionally, `cmd.exe` has an 8191-character command-line limit.
  *
- * Since `.continues-handoff.md` is already written to the project directory,
+ * Since the handoff file is already written to the project directory,
  * this prompt simply instructs the target tool to read that file.
  */
 export function buildWindowsSafePrompt(session: UnifiedSession): string {
-  return `Continuing a coding session from ${session.source}. Read the file .continues-handoff.md in the current directory for full context and continue where it left off.`;
+  return `Continuing a coding session from ${session.source}. Read the file ${handoffFileName(session)} in the current directory for full context and wait for my instructions.`;
 }
 
 /**
@@ -295,14 +433,25 @@ function runCommand(command: string, args: string[], cwd: string, stdinData?: st
   });
 }
 
+const binaryAvailabilityCache = new Map<string, boolean>();
+
 /**
- * Check if a CLI tool is available by binary name
+ * Check if a CLI tool is available by binary name (cached per process)
  */
 async function isBinaryAvailable(binaryName: string): Promise<boolean> {
+  const cached = binaryAvailabilityCache.get(binaryName);
+  if (cached !== undefined) return cached;
   return new Promise((resolve) => {
     const child = spawn(WHICH_CMD, [binaryName], { stdio: 'ignore' });
-    child.on('close', (code) => resolve(code === 0));
-    child.on('error', () => resolve(false));
+    child.on('close', (code) => {
+      const ok = code === 0;
+      binaryAvailabilityCache.set(binaryName, ok);
+      resolve(ok);
+    });
+    child.on('error', () => {
+      binaryAvailabilityCache.set(binaryName, false);
+      resolve(false);
+    });
   });
 }
 

@@ -343,7 +343,7 @@ export function generateHandoffMarkdown(
   lines.push('---');
   lines.push('');
   lines.push(
-    '**You are continuing this session. Pick up exactly where it left off — review the conversation above, check pending tasks, and keep going.**',
+    '**You are continuing this session. Review the conversation above and pending tasks, and await user instructions.**',
   );
 
   return lines.join('\n');

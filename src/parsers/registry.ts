@@ -9,6 +9,7 @@ import {
   type ForwardMapResult,
   normalizeAgentSandbox,
 } from '../utils/forward-flags.js';
+import { extractAgenttyContext, parseAgenttySessions } from './agentty.js';
 import { extractAmpContext, parseAmpSessions } from './amp.js';
 import { extractAntigravityContext, parseAntigravitySessions } from './antigravity.js';
 import { extractClaudeContext, parseClaudeSessions } from './claude.js';
@@ -21,15 +22,22 @@ import {
   parseRooCodeSessions,
 } from './cline.js';
 import { extractCodexContext, parseCodexSessions } from './codex.js';
+import { extractCommandCodeContext, parseCommandCodeSessions } from './commandcode.js';
 import { extractCopilotContext, parseCopilotSessions } from './copilot.js';
 import { extractCrushContext, parseCrushSessions } from './crush.js';
 import { extractCursorContext, parseCursorSessions } from './cursor.js';
+import { extractDevinContext, parseDevinSessions } from './devin.js';
 import { extractDroidContext, parseDroidSessions } from './droid.js';
+import { extractFreebuffContext, parseFreebuffSessions } from './freebuff.js';
 import { extractGeminiContext, parseGeminiSessions } from './gemini.js';
+import { extractJcodeContext, parseJcodeSessions } from './jcode.js';
 import { extractKimiContext, parseKimiSessions } from './kimi.js';
 import { extractKiroContext, parseKiroSessions } from './kiro.js';
+import { extractMistralVibeContext, parseMistralVibeSessions } from './mistral-vibe.js';
 import { extractOpenCodeContext, parseOpenCodeSessions } from './opencode.js';
+import { extractOmpContext, extractPiContext, parseOmpSessions, parsePiSessions } from './pi-family.js';
 import { extractQwenCodeContext, parseQwenCodeSessions } from './qwen-code.js';
+import { extractVscodeCopilotContext, parseVscodeCopilotSessions } from './vscode-copilot.js';
 
 /**
  * Adapter interface — single contract for all supported CLI tools.
@@ -207,6 +215,151 @@ function mapGeminiFlags(context: ForwardFlagMapContext): ForwardMapResult {
   }
 
   return { mappedArgs: args };
+}
+
+function mapMistralVibeFlags(context: ForwardFlagMapContext): ForwardMapResult {
+  const args: string[] = [];
+
+  const autoOccurrences = collectAutoApproveOccurrences(context);
+  if (autoOccurrences.length > 0) {
+    context.consume(...autoOccurrences);
+    args.push('--auto-approve');
+  }
+
+  const model = context.latestString('model');
+  if (model) {
+    context.consumeKeys('model');
+    args.push('--model', model);
+  }
+
+  for (const directory of context.consumeAllCsvStrings('addDir', 'includeDirectories')) {
+    args.push('--add-dir', directory);
+  }
+
+  const cwd = context.latestString('cd', 'workspace');
+  if (cwd) {
+    context.consumeKeys('cd', 'workspace');
+    args.push('--workdir', cwd);
+  }
+
+  return { mappedArgs: args };
+}
+
+function mapJcodeFlags(context: ForwardFlagMapContext): ForwardMapResult {
+  const args: string[] = [];
+
+  const model = context.latestString('model');
+  if (model) {
+    context.consumeKeys('model');
+    args.push('--model', model);
+  }
+
+  const cwd = context.latestString('cd', 'workspace');
+  if (cwd) {
+    context.consumeKeys('cd', 'workspace');
+    args.push('--cwd', cwd);
+  }
+
+  return { mappedArgs: args };
+}
+
+function mapFreebuffFlags(context: ForwardFlagMapContext): ForwardMapResult {
+  const args: string[] = [];
+
+  const autoOccurrences = collectAutoApproveOccurrences(context);
+  if (autoOccurrences.length > 0) {
+    context.consume(...autoOccurrences);
+    args.push('--trust-agents');
+  }
+
+  const cwd = context.latestString('cd', 'workspace');
+  if (cwd) {
+    context.consumeKeys('cd', 'workspace');
+    args.push('--cwd', cwd);
+  }
+
+  return { mappedArgs: args };
+}
+
+function mapAgenttyFlags(context: ForwardFlagMapContext): ForwardMapResult {
+  const args: string[] = [];
+
+  const model = context.latestString('model');
+  if (model) {
+    context.consumeKeys('model');
+    args.push('--model', model);
+  }
+
+  const cwd = context.latestString('cd', 'workspace');
+  if (cwd) {
+    context.consumeKeys('cd', 'workspace');
+    args.push('--workspace', cwd);
+  }
+
+  const planOccurrences = normalizePlanOccurrences(context);
+  if (planOccurrences.length > 0) {
+    context.consume(...planOccurrences);
+    args.push('--read-only');
+  }
+
+  return { mappedArgs: args };
+}
+
+function mapAntigravityFlags(context: ForwardFlagMapContext): ForwardMapResult {
+  const args: string[] = [];
+  const warnings: string[] = [];
+
+  const autoOccurrences = collectAutoApproveOccurrences(context);
+  const fullAutoOccurrences = context.all('fullAuto');
+  const askOccurrences = context.all('askForApproval');
+  const approvalModeOccurrences = context.all('approvalMode');
+  const permissionModeOccurrences = context.all('permissionMode');
+  const approvalMode = context.latestString('approvalMode')?.toLowerCase();
+  const askForApproval = context.latestString('askForApproval')?.toLowerCase();
+
+  if (
+    autoOccurrences.length > 0 ||
+    fullAutoOccurrences.length > 0 ||
+    approvalMode === 'yolo' ||
+    askForApproval === 'never'
+  ) {
+    context.consume(
+      ...autoOccurrences,
+      ...fullAutoOccurrences,
+      ...askOccurrences,
+      ...approvalModeOccurrences,
+      ...permissionModeOccurrences,
+    );
+    args.push('--dangerously-skip-permissions');
+
+    if (approvalModeOccurrences.length > 0 && approvalMode && approvalMode !== 'yolo') {
+      warnings.push('Antigravity: mapped auto-approve behavior overrides unsupported approval-mode values.');
+    }
+  } else if (askOccurrences.length > 0 || approvalModeOccurrences.length > 0 || permissionModeOccurrences.length > 0) {
+    context.consume(...askOccurrences, ...approvalModeOccurrences, ...permissionModeOccurrences);
+    warnings.push('Antigravity: approval and permission mode forwarding flags are not supported and were ignored.');
+  }
+
+  const sandbox = context.latest('sandbox');
+  if (sandbox) {
+    context.consumeKeys('sandbox');
+    const normalized = String(sandbox.value).toLowerCase();
+    if (sandbox.value === true || ['true', '1', 'yes', 'on', 'enabled'].includes(normalized)) {
+      args.push('--sandbox=true');
+    } else if (['false', '0', 'no', 'off', 'disabled', 'none'].includes(normalized)) {
+      args.push('--sandbox=false');
+    } else {
+      args.push('--sandbox', String(sandbox.value));
+    }
+  }
+
+  const model = context.latestString('model');
+  if (model) {
+    context.consumeKeys('model');
+    args.push('--model', model);
+  }
+
+  return { mappedArgs: args, warnings };
 }
 
 function mapClaudeFlags(context: ForwardFlagMapContext): ForwardMapResult {
@@ -886,19 +1039,21 @@ register({
 // ── Antigravity ──────────────────────────────────────────────────────
 register({
   name: 'antigravity',
-  label: 'Antigravity',
+  label: 'Antigravity CLI',
   color: chalk.hex('#A8DADC'),
-  storagePath: '~/.gemini/antigravity/',
+  storagePath: '~/.gemini/antigravity-cli/ (CLI), ~/.gemini/antigravity/ (IDE)',
   envVar: 'ANTIGRAVITY_HOME',
   // Antigravity's parser falls back to GEMINI_CLI_HOME when ANTIGRAVITY_HOME
   // is unset, so changes to that var must also invalidate the index cache.
-  extraEnvVars: ['GEMINI_CLI_HOME', 'ANTIGRAVITY_STATE_DB'],
-  binaryName: 'antigravity',
+  extraEnvVars: ['GEMINI_CLI_HOME', 'ANTIGRAVITY_CLI_HOME', 'ANTIGRAVITY_STATE_DB'],
+  binaryName: 'agy',
+  binaryFallbacks: ['antigravity'],
   parseSessions: parseAntigravitySessions,
   extractContext: extractAntigravityContext,
-  nativeResumeArgs: () => [],
-  crossToolArgs: (prompt) => [prompt],
-  resumeCommandDisplay: () => `antigravity`,
+  nativeResumeArgs: (s) => ['--conversation', s.id],
+  crossToolArgs: (prompt) => ['--prompt-interactive', prompt],
+  resumeCommandDisplay: (s) => `agy --conversation ${s.id} (or: antigravity --conversation ${s.id})`,
+  mapHandoffFlags: mapAntigravityFlags,
 });
 
 // ── Kimi CLI ──────────────────────────────────────────────────────────
@@ -937,6 +1092,151 @@ register({
   crossToolArgs: (prompt) => [prompt],
   resumeCommandDisplay: (s) => `qwen --resume ${s.id}`,
   mapHandoffFlags: mapGeminiFlags,
+});
+
+// ── Pi Coding Agent ─────────────────────────────────────────────────
+register({
+  name: 'pi',
+  label: 'Pi Coding Agent',
+  color: chalk.hex('#F59E0B'),
+  storagePath: '$PI_CODING_AGENT_SESSION_DIR (default: ~/.pi/agent/sessions/)',
+  envVar: 'PI_CODING_AGENT_SESSION_DIR',
+  extraEnvVars: ['PI_CODING_AGENT_DIR'],
+  binaryName: 'pi',
+  parseSessions: parsePiSessions,
+  extractContext: extractPiContext,
+  nativeResumeArgs: (session) => ['--session', session.id],
+  crossToolArgs: (prompt) => [prompt],
+  resumeCommandDisplay: (session) => `pi --session ${session.id}`,
+});
+
+// ── Oh My Pi ────────────────────────────────────────────────────────
+register({
+  name: 'omp',
+  label: 'Oh My Pi',
+  color: chalk.hex('#22C55E'),
+  storagePath: '~/.omp/agent/sessions/',
+  binaryName: 'omp',
+  parseSessions: parseOmpSessions,
+  extractContext: extractOmpContext,
+  nativeResumeArgs: (session) => ['--resume', session.id],
+  crossToolArgs: (prompt) => [prompt],
+  resumeCommandDisplay: (session) => `omp --resume ${session.id}`,
+});
+
+// ── Devin CLI ────────────────────────────────────────────────────────
+register({
+  name: 'devin',
+  label: 'Devin CLI',
+  color: chalk.hex('#A78BFA'),
+  storagePath: '~/.local/share/devin/cli/sessions.db (also cli-next/)',
+  envVar: 'DEVIN_CLI_HOME',
+  extraEnvVars: ['XDG_DATA_HOME'],
+  binaryName: 'devin',
+  parseSessions: parseDevinSessions,
+  extractContext: extractDevinContext,
+  nativeResumeArgs: (session) => ['-r', session.id],
+  crossToolArgs: (prompt) => [prompt],
+  resumeCommandDisplay: (session) => `devin -r ${session.id}`,
+});
+
+// ── CommandCode ─────────────────────────────────────────────────────
+register({
+  name: 'cmd',
+  label: 'CommandCode',
+  color: chalk.hex('#38BDF8'),
+  storagePath: '~/.commandcode/projects/',
+  envVar: 'COMMANDCODE_HOME',
+  binaryName: 'cmd',
+  binaryFallbacks: ['commandcode', 'cmdc', 'command-code'],
+  parseSessions: parseCommandCodeSessions,
+  extractContext: extractCommandCodeContext,
+  nativeResumeArgs: (session) => ['--resume', session.id],
+  crossToolArgs: (prompt) => [prompt],
+  resumeCommandDisplay: (session) => `cmd --resume ${session.id}`,
+});
+
+// ── Mistral Vibe ─────────────────────────────────────────────────────
+register({
+  name: 'mistral-vibe',
+  label: 'Mistral Vibe',
+  color: chalk.hex('#FF7000'),
+  storagePath: '~/.vibe/logs/session/',
+  envVar: 'VIBE_HOME',
+  binaryName: 'vibe',
+  parseSessions: parseMistralVibeSessions,
+  extractContext: extractMistralVibeContext,
+  nativeResumeArgs: (s) => ['--resume', s.id],
+  crossToolArgs: (prompt) => [prompt],
+  resumeCommandDisplay: (s) => `vibe --resume ${s.id}`,
+  mapHandoffFlags: mapMistralVibeFlags,
+});
+
+// ── VS Code Copilot Chat ─────────────────────────────────────────────
+register({
+  name: 'vscode-copilot',
+  label: 'VS Code Copilot',
+  color: chalk.hex('#24A0ED'),
+  storagePath:
+    '~/Library/Application Support/Code/User/workspaceStorage/ (Linux: ~/.config/Code/User/workspaceStorage/, Windows: %APPDATA%/Code/User/workspaceStorage/)',
+  envVar: 'VSCODE_COPILOT_HOME',
+  binaryName: 'code',
+  parseSessions: parseVscodeCopilotSessions,
+  extractContext: extractVscodeCopilotContext,
+  nativeResumeArgs: () => [],
+  crossToolArgs: (prompt) => [prompt],
+  resumeCommandDisplay: () => 'code',
+});
+
+// ── JCode ────────────────────────────────────────────────────────────
+register({
+  name: 'jcode',
+  label: 'JCode',
+  color: chalk.hex('#E11D48'),
+  storagePath: '~/.jcode/sessions/',
+  envVar: 'JCODE_HOME',
+  binaryName: 'jcode',
+  parseSessions: parseJcodeSessions,
+  extractContext: extractJcodeContext,
+  nativeResumeArgs: (s) => ['--resume', s.id],
+  crossToolArgs: (prompt) => ['run', prompt],
+  resumeCommandDisplay: (s) => `jcode --resume ${s.id}`,
+  mapHandoffFlags: mapJcodeFlags,
+});
+
+// ── Freebuff ─────────────────────────────────────────────────────────
+register({
+  name: 'freebuff',
+  label: 'Freebuff',
+  color: chalk.hex('#10B981'),
+  storagePath: '~/.config/manicode/projects/',
+  envVar: 'MANICODE_HOME',
+  extraEnvVars: ['FREEBUFF_HOME'],
+  binaryName: 'freebuff',
+  parseSessions: parseFreebuffSessions,
+  extractContext: extractFreebuffContext,
+  nativeResumeArgs: (s) => ['--continue', s.id],
+  crossToolArgs: () => [],
+  resumeCommandDisplay: (s) => `freebuff --continue ${s.id}`,
+  mapHandoffFlags: mapFreebuffFlags,
+});
+
+// ── Agentty (now Xibe) ───────────────────────────────────────────────
+register({
+  name: 'agentty',
+  label: 'Agentty / Xibe',
+  color: chalk.hex('#8B5CF6'),
+  storagePath: '~/.agentty/threads/ (or ~/.xibe/threads/)',
+  envVar: 'AGENTTY_HOME',
+  extraEnvVars: ['AGENTTY_THREADS_DIR', 'XIBE_HOME'],
+  binaryName: 'agentty',
+  binaryFallbacks: ['xibe'],
+  parseSessions: parseAgenttySessions,
+  extractContext: extractAgenttyContext,
+  nativeResumeArgs: (s) => ['run', '--resume', s.id],
+  crossToolArgs: () => [],
+  resumeCommandDisplay: (s) => `agentty run --resume ${s.id}`,
+  mapHandoffFlags: mapAgenttyFlags,
 });
 
 // ── Completeness assertion ──────────────────────────────────────────

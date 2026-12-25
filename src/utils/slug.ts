@@ -1,5 +1,8 @@
-import * as fs from 'fs';
+import * as fs from 'node:fs';
 import { IS_WINDOWS } from './platform.js';
+
+// Missing dash-heavy paths otherwise expand into 3^(dash count) filesystem probes.
+const MAX_CANDIDATE_CHECKS = 10_000;
 
 /**
  * Derive cwd from a slug directory name using recursive backtracking.
@@ -12,10 +15,11 @@ import { IS_WINDOWS } from './platform.js';
 export function cwdFromSlug(slug: string): string {
   const parts = slug.split('-');
   let best: string | null = null;
+  let candidateChecks = 0;
   const isDriveSlug = parts.length > 0 && /^[A-Za-z]$/.test(parts[0] || '');
 
   function candidatePaths(segments: string[]): string[] {
-    const unixPath = '/' + segments.join('/');
+    const unixPath = `/${segments.join('/')}`;
     if (segments.length > 0 && /^[A-Za-z]$/.test(segments[0] || '')) {
       const drive = segments[0].toUpperCase();
       const rest = segments.slice(1).join('/');
@@ -27,10 +31,12 @@ export function cwdFromSlug(slug: string): string {
   }
 
   function resolve(idx: number, segments: string[]): void {
-    if (best) return; // already found a match
+    if (best || candidateChecks >= MAX_CANDIDATE_CHECKS) return;
 
     if (idx >= parts.length) {
       for (const p of candidatePaths(segments)) {
+        if (candidateChecks >= MAX_CANDIDATE_CHECKS) break;
+        candidateChecks++;
         if (fs.existsSync(p)) {
           best = p;
           break;
@@ -50,11 +56,11 @@ export function cwdFromSlug(slug: string): string {
       const rest = segments.slice(0, -1);
 
       // Option 2: treat dash as dot (e.g. dzcm-test → dzcm.test)
-      resolve(idx + 1, [...rest, last + '.' + part]);
+      resolve(idx + 1, [...rest, `${last}.${part}`]);
       if (best) return;
 
       // Option 3: keep as literal dash (e.g. laravel-contentai)
-      resolve(idx + 1, [...rest, last + '-' + part]);
+      resolve(idx + 1, [...rest, `${last}-${part}`]);
     }
   }
 
@@ -67,7 +73,7 @@ export function cwdFromSlug(slug: string): string {
     return rest ? `${drive}:/${rest}` : `${drive}:/`;
   }
 
-  return '/' + slug.replace(/-/g, '/');
+  return `/${slug.replace(/-/g, '/')}`;
 }
 
 /**
@@ -76,8 +82,10 @@ export function cwdFromSlug(slug: string): string {
  */
 export function matchesCwd(sessionCwd: string, targetDir: string): boolean {
   if (!sessionCwd || !targetDir) return false;
-  const normTarget = targetDir.replace(/\/+$/, '');
+  // Windows paths are case-insensitive and tools record either separator
+  const norm = (p: string) => (IS_WINDOWS ? p.replace(/\\/g, '/').toLowerCase() : p).replace(/\/+$/, '');
+  const normTarget = norm(targetDir);
   if (normTarget === '') return false; // guard against root '/'
-  const normSession = sessionCwd.replace(/\/+$/, '');
-  return normSession === normTarget || normSession.startsWith(normTarget + '/');
+  const normSession = norm(sessionCwd);
+  return normSession === normTarget || normSession.startsWith(`${normTarget}/`);
 }

@@ -1,6 +1,6 @@
-import { createHash } from 'crypto';
-import * as fs from 'fs';
-import * as path from 'path';
+import { createHash } from 'node:crypto';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import type { VerbosityConfig } from '../config/index.js';
 import { UnknownSourceError } from '../errors.js';
 import { logger } from '../logger.js';
@@ -77,7 +77,7 @@ function serializeSessions(sessions: UnifiedSession[]): string[] {
 
 function writeIndexFile(indexFile: string, sessions: UnifiedSession[], source?: SessionSource): void {
   const fingerprint = `${ENV_FINGERPRINT_PREFIX}${computeEnvFingerprint(source)}`;
-  fs.writeFileSync(indexFile, fingerprint + '\n' + serializeSessions(sessions).join('\n') + '\n');
+  fs.writeFileSync(indexFile, `${fingerprint}\n${serializeSessions(sessions).join('\n')}\n`);
 }
 
 /**
@@ -132,8 +132,10 @@ export async function buildIndex(force = false): Promise<UnifiedSession[]> {
   }
 
   // Parse all sessions from all sources in parallel — use allSettled so one
-  // broken parser doesn't crash the entire CLI
-  const results = await Promise.allSettled(Object.values(adapters).map((a) => a.parseSessions()));
+  // broken parser doesn't crash the entire CLI. Lightweight mode: the index
+  // only needs discovery metadata (id, cwd, timestamps, summary), not exact
+  // line counts or full-file timestamp scans.
+  const results = await Promise.allSettled(Object.values(adapters).map((a) => a.parseSessions({ lightweight: true })));
 
   const allSessions = results
     .filter((r): r is PromiseFulfilledResult<UnifiedSession[]> => r.status === 'fulfilled')
@@ -261,25 +263,32 @@ export async function extractContext(session: UnifiedSession, config?: Verbosity
 }
 
 /**
- * Save context to disk for cross-tool injection
+ * Save context to disk for cross-tool injection, namespaced by source and session ID
+ * so sessions from different tools that share an ID never collide.
  */
 export function saveContext(context: SessionContext): string {
   ensureDirectories();
 
-  const contextPath = path.join(CONTEXTS_DIR, `${context.session.id}.md`);
+  const safeId = context.session.id.replace(/[^\w.-]/g, '_');
+  const contextPath = path.join(CONTEXTS_DIR, `${context.session.source}-${safeId}.md`);
   fs.writeFileSync(contextPath, context.markdown);
 
   return contextPath;
 }
 
 /**
- * Get cached context if available
+ * Get cached context if available (checks source-namespaced path first, then legacy ID-only path)
  */
-export function getCachedContext(sessionId: string): string | null {
-  const contextPath = path.join(CONTEXTS_DIR, `${sessionId}.md`);
+export function getCachedContext(sessionId: string, source?: SessionSource): string | null {
+  const safeId = sessionId.replace(/[^\w.-]/g, '_');
+  const candidates = source
+    ? [path.join(CONTEXTS_DIR, `${source}-${safeId}.md`), path.join(CONTEXTS_DIR, `${safeId}.md`)]
+    : [path.join(CONTEXTS_DIR, `${safeId}.md`)];
 
-  if (fs.existsSync(contextPath)) {
-    return fs.readFileSync(contextPath, 'utf8');
+  for (const contextPath of candidates) {
+    if (fs.existsSync(contextPath)) {
+      return fs.readFileSync(contextPath, 'utf8');
+    }
   }
 
   return null;
