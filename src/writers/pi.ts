@@ -35,39 +35,106 @@ export function buildPiV3Records(context: SessionContext, sessionId: string, cwd
   ];
 
   let parentId: string | null = null;
+  let reasoningEmitted = false;
+  const zeroUsage = {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    totalTokens: 0,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+  };
+
   for (const msg of context.recentMessages) {
     const id = crypto.randomBytes(4).toString('hex');
     const msgDate = msg.timestamp ?? fallbackDate;
     const timestamp = msgDate.toISOString();
-    const message =
-      msg.role === 'user'
-        ? { role: 'user', content: msg.content, timestamp: msgDate.getTime() }
-        : {
-            role: 'assistant',
-            content: [{ type: 'text', text: msg.content }],
-            provider: 'anthropic',
-            model,
-            api: 'anthropic-messages',
-            stopReason: 'stop',
-            usage: {
-              input: 0,
-              output: 0,
-              cacheRead: 0,
-              cacheWrite: 0,
-              totalTokens: 0,
-              cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-            },
-            timestamp: msgDate.getTime(),
-          };
+
+    if (msg.role === 'user') {
+      records.push({
+        type: 'message',
+        id,
+        parentId,
+        timestamp,
+        message: { role: 'user', content: msg.content, timestamp: msgDate.getTime() },
+      });
+      parentId = id;
+      continue;
+    }
+
+    const contentBlocks: Array<Record<string, unknown>> = [];
+    if (!reasoningEmitted && context.sessionNotes?.reasoning?.length) {
+      reasoningEmitted = true;
+      for (const thought of context.sessionNotes.reasoning) {
+        if (thought.trim()) {
+          contentBlocks.push({ type: 'thinking', thinking: thought.trim() });
+        }
+      }
+    }
+    if (msg.content.trim()) {
+      contentBlocks.push({ type: 'text', text: msg.content });
+    }
+    const emittedCalls: Array<{ id: string; name: string; result?: string; success?: boolean }> = [];
+    for (const tc of msg.toolCalls ?? []) {
+      const callId = tc.id || `call_${crypto.randomBytes(4).toString('hex')}`;
+      const name = tc.name || 'unknown_tool';
+      contentBlocks.push({ type: 'toolCall', id: callId, name, arguments: tc.arguments ?? {} });
+      emittedCalls.push({ id: callId, name, result: tc.result, success: tc.success });
+    }
 
     records.push({
       type: 'message',
       id,
       parentId,
       timestamp,
-      message,
+      message: {
+        role: 'assistant',
+        content: contentBlocks,
+        provider: 'anthropic',
+        model,
+        api: 'anthropic-messages',
+        stopReason: emittedCalls.length > 0 ? 'toolUse' : 'stop',
+        usage: zeroUsage,
+        timestamp: msgDate.getTime(),
+      },
     });
     parentId = id;
+
+    for (const call of emittedCalls) {
+      if (call.result === undefined) continue;
+      const resultId = crypto.randomBytes(4).toString('hex');
+      records.push({
+        type: 'message',
+        id: resultId,
+        parentId,
+        timestamp,
+        message: {
+          role: 'toolResult',
+          toolCallId: call.id,
+          toolName: call.name,
+          content: [{ type: 'text', text: call.result }],
+          isError: call.success === false,
+          timestamp: msgDate.getTime(),
+        },
+      });
+      parentId = resultId;
+    }
+  }
+
+  const compactSummary = context.sessionNotes?.compactSummary?.trim();
+  if (compactSummary) {
+    const compactId = crypto.randomBytes(4).toString('hex');
+    const firstKeptEntryId =
+      (records.find((r) => r.type === 'message')?.id as string | undefined) ?? parentId ?? compactId;
+    records.push({
+      type: 'compaction',
+      id: compactId,
+      parentId,
+      timestamp: new Date().toISOString(),
+      summary: compactSummary,
+      firstKeptEntryId,
+      tokensBefore: 0,
+    });
   }
 
   return records;
@@ -75,7 +142,7 @@ export function buildPiV3Records(context: SessionContext, sessionId: string, cwd
 
 /**
  * Create a brand-new Pi Coding Agent v3 JSONL session tree.
- * Schema aligned with xhluca/session-migrate (Pi 0.80.6). Never modifies existing sessions.
+ * Pi 0.80.6 v3 JSONL session schema. Never modifies existing sessions.
  */
 export function writePiNativeSession(context: SessionContext): NativeWriteResult {
   const cwd = path.resolve(context.session.cwd || process.cwd());

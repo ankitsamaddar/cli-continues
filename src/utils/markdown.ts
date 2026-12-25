@@ -38,17 +38,21 @@ export function safePath(p: string): string {
 function displayPath(p: string, cwd: string | undefined, config: VerbosityConfig): string {
   if (config.handoff.pathPolicy === 'raw') return p.replace(/`/g, '\\`');
   if (cwd && pathIsInside(p, cwd)) {
-    const rel = p === cwd ? '.' : `./${p.slice(cwd.length).replace(/^\/+/, '')}`;
+    const normP = p.replaceAll('\\', '/');
+    const normCwd = cwd.replaceAll('\\', '/').replace(/\/+$/u, '');
+    const rel = normP === normCwd ? '.' : `./${normP.slice(normCwd.length).replace(/^\/+/, '')}`;
     return rel.replace(/`/g, '\\`');
   }
   return safePath(p);
 }
 
 function pathIsInside(candidate: string, root: string): boolean {
-  if (!candidate || !root || !candidate.startsWith('/')) return false;
-  const normalizedCandidate = candidate.replace(/\/+$/u, '');
-  const normalizedRoot = root.replace(/\/+$/u, '');
-  return normalizedCandidate === normalizedRoot || normalizedCandidate.startsWith(`${normalizedRoot}/`);
+  if (!candidate || !root) return false;
+  const normCandidate = candidate.replaceAll('\\', '/').replace(/\/+$/u, '');
+  const normRoot = root.replaceAll('\\', '/').replace(/\/+$/u, '');
+  const isAbs = normCandidate.startsWith('/') || /^[A-Za-z]:\//u.test(normCandidate);
+  if (!isAbs) return false;
+  return normCandidate === normRoot || normCandidate.startsWith(`${normRoot}/`);
 }
 
 function formatTimestamp(date: Date): string {

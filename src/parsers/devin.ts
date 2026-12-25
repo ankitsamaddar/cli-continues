@@ -97,9 +97,28 @@ function getDevinDbPaths(): string[] {
   if (process.env.DEVIN_CLI_HOME) {
     return [path.join(process.env.DEVIN_CLI_HOME, DEVIN_DB_FILE)];
   }
+  const roots: string[] = [];
+  if (process.platform === 'win32' && process.env.APPDATA) {
+    roots.push(path.join(process.env.APPDATA, 'devin'));
+  }
+  if (process.platform === 'darwin') {
+    roots.push(path.join(homeDir(), 'Library', 'Application Support', 'devin'));
+  }
   const dataRoot = process.env.XDG_DATA_HOME || path.join(homeDir(), '.local', 'share');
-  const base = path.join(dataRoot, 'devin');
-  return DEVIN_INSTALL_DIRS.map((dir) => path.join(base, dir, DEVIN_DB_FILE)).filter((p) => fs.existsSync(p));
+  roots.push(path.join(dataRoot, 'devin'));
+
+  const seen = new Set<string>();
+  const paths: string[] = [];
+  for (const base of roots) {
+    for (const dir of DEVIN_INSTALL_DIRS) {
+      const candidate = path.join(base, dir, DEVIN_DB_FILE);
+      if (!seen.has(candidate) && fs.existsSync(candidate)) {
+        seen.add(candidate);
+        paths.push(candidate);
+      }
+    }
+  }
+  return paths;
 }
 
 function openReadOnlyDatabase(dbPath: string): SqliteDatabase | undefined {
@@ -346,12 +365,16 @@ interface ExtractedDevinConversation {
   summaries: ReturnType<SummaryCollector['getSummaries']>;
   filesModified: string[];
   timeline: SessionEvent[];
+  reasoning: string[];
+  compactSummary?: string;
 }
 
 function buildConversation(chain: DevinMessageNodeRow[], config: VerbosityConfig): ExtractedDevinConversation {
   const collector = new SummaryCollector(config);
   const messages: ConversationMessage[] = [];
   const timeline: SessionEvent[] = [];
+  const reasoning: string[] = [];
+  let compactSummary: string | undefined;
   let sequence = 0;
   /** Unpaired tool calls from the most recent assistant message, in order. */
   let pendingCalls: { call: DevinToolCall; toolCall: ToolCall }[] = [];
@@ -370,6 +393,11 @@ function buildConversation(chain: DevinMessageNodeRow[], config: VerbosityConfig
 
     if (chat.role === 'user') {
       const text = (chat.content ?? '').trim();
+      const meta = (chat as unknown as { metadata?: Record<string, unknown> }).metadata;
+      if (meta?.continues_compaction === true && text) {
+        compactSummary = truncate(text.replace(/^\[Imported conversation summary\]\s*/i, ''), 500);
+        continue;
+      }
       if (!text || isSystemContent(text)) continue;
       const message: ConversationMessage = { role: 'user', content: text, timestamp };
       messages.push(message);
@@ -385,6 +413,17 @@ function buildConversation(chain: DevinMessageNodeRow[], config: VerbosityConfig
     }
 
     // assistant
+    const rawThinking = (chat as unknown as { thinking?: { thinking?: unknown } | string | null }).thinking;
+    const thinkingText =
+      typeof rawThinking === 'string'
+        ? rawThinking.trim()
+        : rawThinking && typeof rawThinking === 'object' && typeof rawThinking.thinking === 'string'
+          ? rawThinking.thinking.trim()
+          : '';
+    if (thinkingText && reasoning.length < 10) {
+      reasoning.push(truncate(thinkingText, 500));
+    }
+
     const text = (chat.content ?? '').trim();
     const toolCalls: ToolCall[] = (chat.tool_calls ?? []).map((call) => ({
       name: call.name,
@@ -412,7 +451,14 @@ function buildConversation(chain: DevinMessageNodeRow[], config: VerbosityConfig
     timeline.push({ kind: 'message', sequence: sequence++, ...assistantMessage });
   }
 
-  return { messages, summaries: collector.getSummaries(), filesModified: collector.getFilesModified(), timeline };
+  return {
+    messages,
+    summaries: collector.getSummaries(),
+    filesModified: collector.getFilesModified(),
+    timeline,
+    reasoning,
+    ...(compactSummary ? { compactSummary } : {}),
+  };
 }
 
 function recordToolSummaries(collector: SummaryCollector, calls: DevinToolCall[]): void {
@@ -555,6 +601,8 @@ export async function extractDevinContext(session: UnifiedSession, config?: Verb
 
     const sessionNotes: SessionNotes = {
       ...(session.model ? { model: session.model } : {}),
+      ...(extracted.reasoning.length > 0 ? { reasoning: extracted.reasoning } : {}),
+      ...(extracted.compactSummary ? { compactSummary: extracted.compactSummary } : {}),
       rawAccess: { kind: 'sqlite', path: dbPath },
     };
 

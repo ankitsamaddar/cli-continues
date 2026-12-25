@@ -8,6 +8,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.0.0] - 2026-12-26
+
+### Added
+
+- **6 new CLI tools** (31 supported tools total, 22 native writers): `grok`, `hermes`, `mastracode`, `muse`, `openhands`, and `zcode` (parsers, opt-in native writers, registry entries, fixtures, and unit/round-trip tests)
+- **Live-verified native writers (`VERIFIED_NATIVE_WRITERS`)**: auto-enables native handoff for all 9 live-tested targets (`codex`, `pi`, `jcode`, `freebuff`, `antigravity`, `opencode`, `mistral-vibe`, `devin`, `agentty`) unless `--no-native` is passed
+- **Rich native modality preservation**: tools, reasoning, and compaction serialization/round-tripping across installed native writers (`codex`, `opencode`, `antigravity`, `pi`, `devin`, `mistral-vibe`, `jcode` preserve all 4; `agentty` and `freebuff` preserve text, tools, and reasoning)
+- **Context usage reporting & 130k confirmation guard**: estimates handoff token count (`~N tokens (% of 130k window, preset: <name>)`) before writing/launching and prompts for confirmation in TTY mode (or aborts safely in non-TTY mode) if it exceeds 130k tokens
+- **Developer smoke-test tooling**: `scripts/test-native-writers.ts` (detects installed CLIs, creates synthetic sessions with text/tool/reasoning/compaction markers, verifies round-trips, prints exact CLI commands, writes manifest) and `scripts/clean-native-tests.ts` (manifest-based cleanup)
+- **`docs/native-modality-evidence.md`**: verified modality matrix across all 31 tools / 22 native writers
+- `version` subcommand and `-v` / `-V` / `--version` flag handling
+
+### Changed
+
+- **BREAKING**: `--preset <minimal|standard|verbose|full>` is now **required** for cross-tool handoffs (`continues resume <id> --in <tool> --preset <name>`); omitting it prints the preset comparison table and exits with code `1` (same-tool native resume and `--debug-prompt` remain unaffected)
+- Updated `src/writers/mistral-vibe.ts` to write directly in the native `mistral.vibe.unified-session-store/v1` (minor `10`) format under `~/.vibe/logs/session/unified/<uuid>/` with canonical sorted-key JSON and matching SHA-256 digests
+- Updated `src/writers/devin.ts` and `src/parsers/devin.ts` to resolve `%APPDATA%/devin/cli/sessions.db` on Windows and `~/Library/Application Support/devin/cli/sessions.db` on macOS, inserting sessions transactionally with linked `tool_calls`/`tool` nodes
+- Updated `README.md`, `AGENTS.md`, `site/index.html`, and CLI `--help` with mandatory `--preset`, 130k context guard, 31 tools, 22 native writers, and native verification workflow
+
+### Fixed
+
+- **Antigravity (`agy 1.6.4`)**: added `PRAGMA user_version = 1;` to generated conversation DBs (required for `GetConversationDetail` discovery), aligned `conversation_summaries` rows, and added structured protobuf decoding for `step 15` (`field 20`: text, thinking, tool calls) and labeled compaction summaries
+- **OpenCode (`v2.6.7`)**: aligned `session_v2`, `session_message`, and `session_part` rows (including `model.id`, `files`/`agents`, `cost`/`tokens`/`rawFinish`, and trailing `idle` row); fixed `extractV2Data()` to read `data.text` on user rows, `session_part` rows on assistant rows, and `type = "compaction"` rows
+- **Mistral Vibe (`3.2.9`)**: removed bogus `active_model: 'default'`, added compacted `projection_state` chunk fallback in `src/parsers/mistral-vibe.ts`, and round-tripped labeled compaction summaries
+- **CLI edge cases**: strict positive-integer validation for `list -n`, `inspect --truncate`, `resume --until`, `dump --limit`, and `<tool> [n]`; filename sanitization in `dump`; `--config` honoring and explicit `--preset` validation in `inspect`/`dump`; `quick-resume` clamp warning; Windows path normalization in `src/utils/markdown.ts`; `agentty` `nativeResumeArgs`; `--debug-prompt` skipping native writer execution; and guard in `src/utils/auto-update.ts` preventing `bun update` outside a git checkout
+
 ## [4.2.5] - 2026-12-25
 
 ### Added

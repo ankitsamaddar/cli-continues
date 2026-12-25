@@ -13,7 +13,7 @@ function getCopilotHome(): string {
 
 /**
  * Create a brand-new GitHub Copilot CLI session under $COPILOT_HOME/session-state/<uuid>/{workspace.yaml,events.jsonl}.
- * Schema aligned with xhluca/session-migrate (Copilot CLI 1.0.70). Never modifies existing sessions.
+ * Copilot CLI 1.0.70 session schema. Never modifies existing sessions.
  */
 export function writeCopilotNativeSession(context: SessionContext): NativeWriteResult {
   const cwd = path.resolve(context.session.cwd || process.cwd());

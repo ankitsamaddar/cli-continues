@@ -1321,9 +1321,20 @@ function extractV2Data(
 
       const rows = db
         .prepare(
-          "SELECT type, time_created, data FROM session_message WHERE session_id = ? AND type IN ('user', 'assistant') ORDER BY seq ASC, time_created ASC",
+          "SELECT id, type, time_created, data FROM session_message WHERE session_id = ? AND type IN ('user', 'assistant', 'compaction') ORDER BY seq ASC, time_created ASC",
         )
-        .all(session.id) as Array<{ type: 'user' | 'assistant'; time_created: number; data: string }>;
+        .all(session.id) as Array<{
+        id: string;
+        type: 'user' | 'assistant' | 'compaction';
+        time_created: number;
+        data: string;
+      }>;
+      const hasSessionPartTable = Boolean(
+        db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'session_part'").get(),
+      );
+      const selectParts = hasSessionPartTable
+        ? db.prepare('SELECT type, data FROM session_part WHERE message_id = ? ORDER BY ordinal ASC')
+        : null;
       if (
         rows.length === 0 &&
         db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'session'").get() &&
@@ -1356,6 +1367,12 @@ function extractV2Data(
         const created = messageRow.time_created;
         firstCreated ??= created;
         lastCreated = created;
+        if (messageRow.type === 'compaction') {
+          if (typeof data.summary === 'string' && data.summary.trim()) {
+            notes.compactSummary = truncate(data.summary.trim(), 500);
+          }
+          continue;
+        }
         const model = getRecordValue(data, 'model');
         if (messageRow.type === 'assistant' && typeof model.id === 'string' && !notes.model) {
           notes.model = model.id;
@@ -1365,7 +1382,25 @@ function extractV2Data(
 
         const content: string[] = [];
         const toolCalls: NonNullable<ConversationMessage['toolCalls']> = [];
-        for (const part of Array.isArray(data.content) ? data.content : []) {
+        if (messageRow.type === 'user' && typeof data.text === 'string' && data.text.trim()) {
+          content.push(data.text.trim());
+        }
+        const inlineParts = Array.isArray(data.content) ? data.content : [];
+        const rawParts: unknown[] =
+          inlineParts.length > 0
+            ? inlineParts
+            : selectParts
+              ? (selectParts.all(messageRow.id) as Array<{ data: string }>)
+                  .map((p) => {
+                    try {
+                      return JSON.parse(p.data) as unknown;
+                    } catch {
+                      return null;
+                    }
+                  })
+                  .filter(Boolean)
+              : [];
+        for (const part of rawParts) {
           if (!isRecord(part)) continue;
           const state = getRecordValue(part, 'state');
           const output = Array.isArray(state.content)

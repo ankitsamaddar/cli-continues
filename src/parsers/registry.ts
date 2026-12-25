@@ -30,14 +30,20 @@ import { extractDevinContext, parseDevinSessions } from './devin.js';
 import { extractDroidContext, parseDroidSessions } from './droid.js';
 import { extractFreebuffContext, parseFreebuffSessions } from './freebuff.js';
 import { extractGeminiContext, parseGeminiSessions } from './gemini.js';
+import { extractGrokContext, parseGrokSessions } from './grok.js';
+import { extractHermesContext, parseHermesSessions } from './hermes.js';
 import { extractJcodeContext, parseJcodeSessions } from './jcode.js';
 import { extractKimiContext, parseKimiSessions } from './kimi.js';
 import { extractKiroContext, parseKiroSessions } from './kiro.js';
+import { extractMastraCodeContext, parseMastraCodeSessions } from './mastracode.js';
 import { extractMistralVibeContext, parseMistralVibeSessions } from './mistral-vibe.js';
+import { extractMuseContext, parseMuseSessions } from './muse.js';
 import { extractOpenCodeContext, parseOpenCodeSessions } from './opencode.js';
+import { extractOpenHandsContext, parseOpenHandsSessions } from './openhands.js';
 import { extractOmpContext, extractPiContext, parseOmpSessions, parsePiSessions } from './pi-family.js';
 import { extractQwenCodeContext, parseQwenCodeSessions } from './qwen-code.js';
 import { extractVscodeCopilotContext, parseVscodeCopilotSessions } from './vscode-copilot.js';
+import { extractZcodeContext, parseZcodeSessions } from './zcode.js';
 
 /**
  * Adapter interface — single contract for all supported CLI tools.
@@ -1233,10 +1239,108 @@ register({
   binaryFallbacks: ['xibe'],
   parseSessions: parseAgenttySessions,
   extractContext: extractAgenttyContext,
-  nativeResumeArgs: (s) => ['run', '--resume', s.id],
+  nativeResumeArgs: () => [],
   crossToolArgs: () => [],
-  resumeCommandDisplay: (s) => `agentty run --resume ${s.id}`,
+  resumeCommandDisplay: (s) => `agentty  # press Ctrl+J for ${s.id} (or: agentty run --resume ${s.id} "<prompt>")`,
   mapHandoffFlags: mapAgenttyFlags,
+});
+
+const passthroughFlags: ForwardFlagMapper = () => ({ mappedArgs: [], warnings: [] });
+
+// ── Grok Build CLI ───────────────────────────────────────────────────
+register({
+  name: 'grok',
+  label: 'Grok',
+  color: chalk.hex('#F43F5E'),
+  storagePath: '~/.grok/sessions/',
+  envVar: 'GROK_HOME',
+  binaryName: 'grok',
+  parseSessions: parseGrokSessions,
+  extractContext: extractGrokContext,
+  nativeResumeArgs: (s) => ['--resume', s.id],
+  crossToolArgs: (prompt) => [prompt],
+  resumeCommandDisplay: (s) => `grok --resume ${s.id}`,
+  mapHandoffFlags: passthroughFlags,
+});
+
+// ── Hermes Agent ─────────────────────────────────────────────────────
+register({
+  name: 'hermes',
+  label: 'Hermes Agent',
+  color: chalk.hex('#14B8A6'),
+  storagePath: '~/.hermes/state.db',
+  envVar: 'HERMES_HOME',
+  binaryName: 'hermes',
+  parseSessions: parseHermesSessions,
+  extractContext: extractHermesContext,
+  nativeResumeArgs: (s) => ['chat', '--resume', s.id],
+  crossToolArgs: (prompt) => ['chat', prompt],
+  resumeCommandDisplay: (s) => `hermes chat --resume ${s.id}`,
+  mapHandoffFlags: passthroughFlags,
+});
+
+// ── MastraCode ───────────────────────────────────────────────────────
+register({
+  name: 'mastracode',
+  label: 'MastraCode',
+  color: chalk.hex('#3B82F6'),
+  storagePath: '~/.local/share/mastracode/mastra.db',
+  envVar: 'MASTRA_DB_PATH',
+  extraEnvVars: ['MASTRA_APP_DATA_DIR'],
+  binaryName: 'mastracode',
+  parseSessions: parseMastraCodeSessions,
+  extractContext: extractMastraCodeContext,
+  nativeResumeArgs: (s) => ['--thread', s.id],
+  crossToolArgs: (prompt) => ['--prompt', prompt],
+  resumeCommandDisplay: (s) => `mastracode --thread ${s.id}`,
+  mapHandoffFlags: passthroughFlags,
+});
+
+// ── Muse Code ────────────────────────────────────────────────────────
+register({
+  name: 'muse',
+  label: 'Muse Code',
+  color: chalk.hex('#A855F7'),
+  storagePath: '~/.local/share/muse/sessions/',
+  binaryName: 'muse',
+  parseSessions: parseMuseSessions,
+  extractContext: extractMuseContext,
+  nativeResumeArgs: (s) => ['--resume', s.id],
+  crossToolArgs: (prompt) => [prompt],
+  resumeCommandDisplay: (s) => `muse --resume ${s.id}`,
+  mapHandoffFlags: passthroughFlags,
+});
+
+// ── OpenHands CLI ────────────────────────────────────────────────────
+register({
+  name: 'openhands',
+  label: 'OpenHands',
+  color: chalk.hex('#F59E0B'),
+  storagePath: '~/.openhands/conversations/',
+  envVar: 'OPENHANDS_CONVERSATIONS_DIR',
+  binaryName: 'openhands',
+  parseSessions: parseOpenHandsSessions,
+  extractContext: extractOpenHandsContext,
+  nativeResumeArgs: (s) => ['--resume', s.id],
+  crossToolArgs: (prompt) => [prompt],
+  resumeCommandDisplay: (s) => `openhands --resume ${s.id}`,
+  mapHandoffFlags: passthroughFlags,
+});
+
+// ── ZCode (Z.ai) ─────────────────────────────────────────────────────
+register({
+  name: 'zcode',
+  label: 'ZCode',
+  color: chalk.hex('#06B6D4'),
+  storagePath: '~/.zcode/cli/db/db.sqlite',
+  envVar: 'ZCODE_HOME',
+  binaryName: 'zcode',
+  parseSessions: parseZcodeSessions,
+  extractContext: extractZcodeContext,
+  nativeResumeArgs: (s) => ['--resume', s.id],
+  crossToolArgs: (prompt) => [prompt],
+  resumeCommandDisplay: (s) => `zcode --resume ${s.id}`,
+  mapHandoffFlags: passthroughFlags,
 });
 
 // ── Completeness assertion ──────────────────────────────────────────

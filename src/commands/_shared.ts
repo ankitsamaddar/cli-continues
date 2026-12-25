@@ -40,7 +40,7 @@ export async function selectTargetTool(
     return null;
   }
 
-  const targetTool = (await clack.select({
+  const targetTool = (await clack.select<string>({
     message: `Continue ${sourceColors[session.source](session.source)} session in:`,
     options: targetOptions,
     ...(exclude ? {} : { initialValue: session.source }),

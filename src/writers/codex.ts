@@ -12,7 +12,7 @@ function getCodexHome(): string {
 
 /**
  * Create a brand-new Codex CLI rollout JSONL under $CODEX_HOME/sessions/YYYY/MM/DD/rollout-<ts>-<uuid>.jsonl.
- * Schema aligned with xhluca/session-migrate (Codex CLI 0.144.x). Never modifies existing sessions.
+ * Codex CLI 0.144.x rollout JSONL schema. Never modifies existing sessions.
  */
 export function writeCodexNativeSession(context: SessionContext): NativeWriteResult {
   const cwd = path.resolve(context.session.cwd || process.cwd());
@@ -46,6 +46,18 @@ export function writeCodexNativeSession(context: SessionContext): NativeWriteRes
     }),
   ];
 
+  const compactSummary = context.sessionNotes?.compactSummary?.trim();
+  if (compactSummary) {
+    lines.push(
+      JSON.stringify({
+        timestamp: fallbackTs,
+        type: 'compacted',
+        payload: { message: compactSummary, replacement_history: [] },
+      }),
+    );
+  }
+
+  let reasoningEmitted = false;
   for (const msg of context.recentMessages) {
     const timestamp = msg.timestamp ? msg.timestamp.toISOString() : fallbackTs;
     if (msg.role === 'user') {
@@ -60,16 +72,56 @@ export function writeCodexNativeSession(context: SessionContext): NativeWriteRes
         }),
       );
     } else {
-      lines.push(
-        JSON.stringify({ timestamp, type: 'event_msg', payload: { type: 'agent_message', message: msg.content } }),
-      );
-      lines.push(
-        JSON.stringify({
-          timestamp,
-          type: 'response_item',
-          payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: msg.content }] },
-        }),
-      );
+      if (!reasoningEmitted && context.sessionNotes?.reasoning?.length) {
+        reasoningEmitted = true;
+        for (const thought of context.sessionNotes.reasoning) {
+          if (thought.trim()) {
+            lines.push(
+              JSON.stringify({
+                timestamp,
+                type: 'event_msg',
+                payload: { type: 'agent_reasoning', message: thought.trim() },
+              }),
+            );
+          }
+        }
+      }
+      if (msg.content.trim()) {
+        lines.push(
+          JSON.stringify({ timestamp, type: 'event_msg', payload: { type: 'agent_message', message: msg.content } }),
+        );
+        lines.push(
+          JSON.stringify({
+            timestamp,
+            type: 'response_item',
+            payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: msg.content }] },
+          }),
+        );
+      }
+      for (const tc of msg.toolCalls ?? []) {
+        const callId = tc.id || `call_${crypto.randomBytes(6).toString('hex')}`;
+        const toolName = tc.name === 'shell' ? 'exec_command' : tc.name || 'unknown_tool';
+        const args =
+          tc.name === 'shell' && tc.arguments && 'command' in tc.arguments && !('cmd' in tc.arguments)
+            ? { cmd: tc.arguments.command, ...tc.arguments }
+            : (tc.arguments ?? {});
+        lines.push(
+          JSON.stringify({
+            timestamp,
+            type: 'response_item',
+            payload: { type: 'function_call', name: toolName, call_id: callId, arguments: JSON.stringify(args) },
+          }),
+        );
+        if (tc.result !== undefined) {
+          lines.push(
+            JSON.stringify({
+              timestamp,
+              type: 'response_item',
+              payload: { type: 'function_call_output', call_id: callId, output: tc.result },
+            }),
+          );
+        }
+      }
     }
   }
 

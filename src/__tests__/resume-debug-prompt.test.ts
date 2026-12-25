@@ -75,8 +75,13 @@ describe('crossToolResume debug prompt mode', () => {
     await crossToolResume(session, 'codex', 'inline', undefined, { debugPrompt: true } as never);
 
     const output = logSpy.mock.calls.map((call: unknown[]) => String(call[0])).join('\n');
-    expect(output).toContain("I'm continuing a coding session from **Claude Code**");
-    expect(output).toContain('# Session Handoff Context');
+    if (process.platform === 'win32') {
+      expect(output).toContain('Continuing a coding session from claude.');
+      expect(output).toContain('.continues-handoff-resume-debug-test.md');
+    } else {
+      expect(output).toContain("I'm continuing a coding session from **Claude Code**");
+      expect(output).toContain('# Session Handoff Context');
+    }
     expect(spawnMock).not.toHaveBeenCalled();
     expect(fs.existsSync(path.join(cwd, '.continues-handoff-resume-debug-test.md'))).toBe(true);
   });
@@ -88,11 +93,16 @@ describe('crossToolResume debug prompt mode', () => {
     await crossToolResume(session, 'codex', 'reference', undefined, { debugPrompt: true } as never);
 
     const output = logSpy.mock.calls.map((call: unknown[]) => String(call[0])).join('\n');
-    expect(output).toContain('# 🔄 Session Handoff');
     expect(output).toContain('.continues-handoff-resume-debug-test.md');
-    expect(output).toContain(
-      'Read `.continues-handoff-resume-debug-test.md` first to load the session context, and wait for my instructions.',
-    );
+    if (process.platform === 'win32') {
+      expect(output).toContain('Continuing a coding session from claude.');
+      expect(output).toContain('wait for my instructions.');
+    } else {
+      expect(output).toContain('# 🔄 Session Handoff');
+      expect(output).toContain(
+        'Read `.continues-handoff-resume-debug-test.md` first to load the session context, and wait for my instructions.',
+      );
+    }
     expect(spawnMock).not.toHaveBeenCalled();
   });
 

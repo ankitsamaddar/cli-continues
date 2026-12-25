@@ -30,17 +30,23 @@ import {
   extractDroidContext,
   extractFreebuffContext,
   extractGeminiContext,
+  extractGrokContext,
+  extractHermesContext,
   extractJcodeContext,
   extractKiloCodeContext,
   extractKimiContext,
   extractKiroContext,
+  extractMastraCodeContext,
   extractMistralVibeContext,
+  extractMuseContext,
   extractOmpContext,
   extractOpenCodeContext,
+  extractOpenHandsContext,
   extractPiContext,
   extractQwenCodeContext,
   extractRooCodeContext,
   extractVscodeCopilotContext,
+  extractZcodeContext,
   parseAgenttySessions,
   parseAmpSessions,
   parseAntigravitySessions,
@@ -55,17 +61,23 @@ import {
   parseDroidSessions,
   parseFreebuffSessions,
   parseGeminiSessions,
+  parseGrokSessions,
+  parseHermesSessions,
   parseJcodeSessions,
   parseKiloCodeSessions,
   parseKimiSessions,
   parseKiroSessions,
+  parseMastraCodeSessions,
   parseMistralVibeSessions,
+  parseMuseSessions,
   parseOmpSessions,
   parseOpenCodeSessions,
+  parseOpenHandsSessions,
   parsePiSessions,
   parseQwenCodeSessions,
   parseRooCodeSessions,
   parseVscodeCopilotSessions,
+  parseZcodeSessions,
 } from '../parsers/index.js';
 import type { SessionContext, SessionSource, UnifiedSession } from '../types/index.js';
 import { WHICH_CMD } from '../utils/platform.js';
@@ -96,6 +108,12 @@ const ALL_SOURCES: SessionSource[] = [
   'jcode',
   'freebuff',
   'agentty',
+  'grok',
+  'hermes',
+  'mastracode',
+  'muse',
+  'openhands',
+  'zcode',
 ];
 
 const parsers: Record<SessionSource, () => Promise<UnifiedSession[]>> = {
@@ -124,6 +142,12 @@ const parsers: Record<SessionSource, () => Promise<UnifiedSession[]>> = {
   jcode: parseJcodeSessions,
   freebuff: parseFreebuffSessions,
   agentty: parseAgenttySessions,
+  grok: parseGrokSessions,
+  hermes: parseHermesSessions,
+  mastracode: parseMastraCodeSessions,
+  muse: parseMuseSessions,
+  openhands: parseOpenHandsSessions,
+  zcode: parseZcodeSessions,
 };
 
 const extractors: Record<SessionSource, (s: UnifiedSession) => Promise<SessionContext>> = {
@@ -152,6 +176,12 @@ const extractors: Record<SessionSource, (s: UnifiedSession) => Promise<SessionCo
   jcode: extractJcodeContext,
   freebuff: extractFreebuffContext,
   agentty: extractAgenttyContext,
+  grok: extractGrokContext,
+  hermes: extractHermesContext,
+  mastracode: extractMastraCodeContext,
+  muse: extractMuseContext,
+  openhands: extractOpenHandsContext,
+  zcode: extractZcodeContext,
 };
 
 // Results directory
@@ -353,6 +383,12 @@ describe('E2E: 20 Cross-Tool Conversion Paths', () => {
           jcode: 'JCode',
           freebuff: 'Freebuff',
           agentty: 'Agentty',
+          grok: 'Grok',
+          hermes: 'Hermes Agent',
+          mastracode: 'MastraCode',
+          muse: 'Muse Code',
+          openhands: 'OpenHands',
+          zcode: 'ZCode',
         };
         const sourceLabel = sourceLabels[source];
 
