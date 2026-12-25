@@ -27,6 +27,42 @@ No install needed — just run `bunx continues`. Or install globally:
 bun install -g continues    # gives you `continues` and `cont`
 ```
 
+### Download prebuilt binary (no runtime required)
+
+Download the latest standalone executable from [GitHub Releases](https://github.com/ankitsamaddar/cli-continues/releases/latest) along with `SHA256SUMS.txt`.
+
+**Linux / macOS:**
+
+```bash
+# Pick your binary:
+#   continues-linux-x64 | continues-linux-arm64 | continues-darwin-x64 | continues-darwin-arm64
+BIN="continues-linux-x64"
+BASE="https://github.com/ankitsamaddar/cli-continues/releases/latest/download"
+
+curl -fsSLO "$BASE/$BIN"
+curl -fsSLO "$BASE/SHA256SUMS.txt"
+grep " $BIN\$" SHA256SUMS.txt | (sha256sum -c - || shasum -a 256 -c -)
+
+chmod +x "$BIN"
+mkdir -p ~/.local/bin
+mv "$BIN" ~/.local/bin/continues
+# Optional alias: ln -sf ~/.local/bin/continues ~/.local/bin/cont
+```
+
+**Windows (PowerShell):**
+
+```powershell
+$base = "https://github.com/ankitsamaddar/cli-continues/releases/latest/download"
+New-Item -ItemType Directory -Force "$HOME\.local\bin" | Out-Null
+Invoke-WebRequest "$base/continues-windows-x64.exe" -OutFile "$HOME\.local\bin\continues.exe"
+Invoke-WebRequest "$base/SHA256SUMS.txt" -OutFile "$env:TEMP\SHA256SUMS.txt"
+Get-FileHash "$HOME\.local\bin\continues.exe" -Algorithm SHA256
+Get-Content "$env:TEMP\SHA256SUMS.txt" | Select-String "continues-windows-x64.exe"
+# Add $HOME\.local\bin to your User PATH if not already present.
+```
+
+> **Updating standalone binaries:** run `continues update --check` to see if a newer release is available. For standalone binaries, `continues` points you to the latest release URL so you can replace the executable (local git clones update automatically via `continues update`).
+
 ### Install from local build
 
 ```bash
@@ -274,6 +310,7 @@ Every handoff also includes the **full file path** of the original session, so t
 | `continues dump <source\|all> <dir>` | Bulk export sessions (`--json`, `--preset`, `--limit`)                                     |
 | `continues scan`                     | Discovery stats (`--rebuild`)                                                              |
 | `continues rebuild`                  | Force-rebuild session index                                                                |
+| `continues update` (`upgrade`)       | Check for updates (`--check`) and upgrade local clone or global Bun install                |
 | `continues <tool> [n]`               | Quick-resume Nth session from any of the 25 tools                                          |
 
 Global flags: `--config <path>`, `--preset <name>`, `--verbose`, `--debug`
