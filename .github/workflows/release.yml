@@ -27,22 +27,30 @@ jobs:
             bin: continues
             archive: continues-linux-x64.tar.gz
             format: tar.gz
+            mode: aot
           - os: ubuntu-24.04-arm
             bin: continues
             archive: continues-linux-arm64.tar.gz
             format: tar.gz
-          - os: macos-15-intel
-            bin: continues
-            archive: continues-darwin-x64.tar.gz
-            format: tar.gz
-          - os: macos-latest
-            bin: continues
-            archive: continues-darwin-arm64.tar.gz
-            format: tar.gz
+            mode: aot
           - os: windows-latest
             bin: continues.exe
             archive: continues-windows-x64.zip
             format: zip
+            mode: aot
+          # Cross-compile macOS on ubuntu-latest to avoid long GitHub macOS runner queues
+          - os: ubuntu-latest
+            bin: continues
+            archive: continues-darwin-x64.tar.gz
+            format: tar.gz
+            mode: cross
+            target: bun-darwin-x64
+          - os: ubuntu-latest
+            bin: continues
+            archive: continues-darwin-arm64.tar.gz
+            format: tar.gz
+            mode: cross
+            target: bun-darwin-arm64
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -57,7 +65,8 @@ jobs:
         if: matrix.archive == 'continues-linux-x64.tar.gz'
         run: bun run check
 
-      - name: Compile trimmed executable
+      - name: Compile trimmed executable (native AOT)
+        if: matrix.mode == 'aot'
         shell: bash
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
@@ -78,7 +87,28 @@ jobs:
 
           ls -lh "dist-bin/${{ matrix.bin }}"
 
+      - name: Compile executable (cross-compiled)
+        if: matrix.mode == 'cross'
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ "${{ github.ref }}" != refs/tags/* ]]; then
+            VERSION="$(bun -e "console.log(require('./package.json').version)")"
+          fi
+          mkdir -p dist-bin dist-archive
+          DEFINE_ARG="__CONTINUES_VERSION__=\"${VERSION}\""
+
+          bun build src/cli.ts \
+            --compile \
+            --minify \
+            --target="${{ matrix.target }}" \
+            --define "$DEFINE_ARG" \
+            --outfile "dist-bin/${{ matrix.bin }}"
+
+          ls -lh "dist-bin/${{ matrix.bin }}"
+
       - name: Smoke test binary
+        if: matrix.mode == 'aot'
         shell: bash
         run: |
           BIN="dist-bin/${{ matrix.bin }}"
