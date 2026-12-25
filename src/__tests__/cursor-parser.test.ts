@@ -156,7 +156,10 @@ describe('cursor parser hardening', () => {
     });
 
     expect(context.recentMessages).toEqual([
-      expect.objectContaining({ role: 'user', content: '/Users/example/project/scripts/check.ts\n\nPlease inspect this file.' }),
+      expect.objectContaining({
+        role: 'user',
+        content: '/Users/example/project/scripts/check.ts\n\nPlease inspect this file.',
+      }),
       expect.objectContaining({ role: 'assistant', content: 'I will inspect the file.' }),
     ]);
     expect(context.markdown).toContain('### User');

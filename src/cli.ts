@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 import * as clack from '@clack/prompts';
 import { Command } from 'commander';
 import { getExtraCommandArgs } from './commands/_shared.js';
+import { doctorCommand } from './commands/doctor.js';
 import { dumpCommand } from './commands/dump.js';
 import { inspectSession } from './commands/inspect.js';
 import { listCommand } from './commands/list.js';
@@ -20,7 +21,8 @@ import { resumeBySource } from './commands/quick-resume.js';
 import { rebuildCommand } from './commands/rebuild.js';
 import { resumeCommand } from './commands/resume-cmd.js';
 import { scanCommand } from './commands/scan.js';
-import { setLogLevel } from './logger.js';
+import { updateCommand } from './commands/update.js';
+import { logger, setLogLevel } from './logger.js';
 import { ALL_TOOLS, adapters, SOURCE_HELP } from './parsers/registry.js';
 
 function splitTailArgs(args: string[]): { commandArgs: string[]; tailArgs: string[] } {
@@ -36,8 +38,22 @@ const rawUserArgs = process.argv.slice(2);
 const { commandArgs, tailArgs } = splitTailArgs(rawUserArgs);
 
 const program = new Command();
-const _require = createRequire(import.meta.url);
-const { version: VERSION } = _require('../package.json') as { version: string };
+declare const __CONTINUES_VERSION__: string | undefined;
+
+function resolveVersion(): string {
+  if (typeof __CONTINUES_VERSION__ === 'string' && __CONTINUES_VERSION__.length > 0) {
+    return __CONTINUES_VERSION__;
+  }
+  try {
+    const _require = createRequire(import.meta.url);
+    return (_require('../package.json') as { version: string }).version;
+  } catch (err) {
+    logger.debug('cli: failed to load package.json version', err);
+    return '0.0.0';
+  }
+}
+
+const VERSION = resolveVersion();
 
 // Detect TTY for interactive mode
 const isTTY = !!process.stdout.isTTY;
@@ -74,7 +90,7 @@ process.on('SIGTERM', () => {
 program
   .name('continues')
   .description(
-    'Never lose context. Resume any AI coding session across Claude Code, Codex, Copilot, Gemini CLI, Cursor, Amp, Cline, Roo Code, Kilo Code, Kiro, Crush, OpenCode, Droid, Antigravity, Pi, OMP, Devin & CommandCode.',
+    `Never lose context. Resume any AI coding session across ${ALL_TOOLS.map((t) => adapters[t].label).join(', ')}.`,
   )
   .version(VERSION)
   .option('--verbose', 'Show info-level logs')
@@ -93,7 +109,7 @@ program
     `
 Quick start:
   $ continues
-  $ npx continues --preset full
+  $ bunx continues --preset full
   $ continues claude 1
 
 Core workflows:
@@ -172,14 +188,17 @@ program
 program
   .command('list')
   .alias('ls')
-  .description('List all sessions in table format')
+  .description('List sessions in table format (current directory by default; use --all for global)')
   .option('-s, --source <source>', SOURCE_HELP)
+  .option('-a, --all', 'Show all sessions globally (skip directory filtering)')
+  .option('-q, --query <text>', 'Filter sessions by keyword (id, summary, path, repo, branch, model)')
   .option('-n, --limit <number>', 'Limit number of sessions', '50')
   .option('--json', 'Output as JSON array')
   .option('--jsonl', 'Output as JSONL')
   .option('--rebuild', 'Force rebuild session index')
   .action(async (options) => {
-    await listCommand(options, cliContext);
+    const globalOptions = program.opts();
+    await listCommand({ ...options, all: Boolean(options.all || globalOptions.all) }, cliContext);
   });
 
 // Resume a specific session
@@ -190,6 +209,10 @@ program
   .option('-i, --in <cli-tool>', `Target CLI tool (${ALL_TOOLS.join(', ')})`)
   .option('--reference', 'Use file reference instead of inline context (for very large sessions)')
   .option('--debug-prompt', 'Print the exact handoff prompt instead of launching the target tool')
+  .option('--no-open', 'Write the handoff file without launching the target tool')
+  .option('--copy', 'Copy the handoff prompt to the clipboard')
+  .option('--until <n>', 'Branch/fork by keeping only the first N extracted messages')
+  .option('--native', 'Create a brand-new native session in the target tool (opt-in)')
   .option('--no-tui', 'Disable interactive prompts')
   .allowUnknownOption(true)
   .allowExcessArguments(true)
@@ -207,6 +230,24 @@ program
       cliContext,
       { rawArgs: rawForwardArgs, tailArgs },
     );
+  });
+
+// Update / upgrade command
+program
+  .command('update')
+  .alias('upgrade')
+  .description('Check for updates and upgrade continues')
+  .option('--check', 'Only check for updates without installing')
+  .action(async (options) => {
+    await updateCommand(options, cliContext);
+  });
+
+// Doctor command
+program
+  .command('doctor')
+  .description('Check installed CLIs and storage paths for all supported tools')
+  .action(async () => {
+    await doctorCommand();
   });
 
 // Scan command

@@ -6,6 +6,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
+  extractAgenttyContext,
   extractAmpContext,
   extractAntigravityContext,
   extractClaudeContext,
@@ -30,6 +31,7 @@ import {
   extractQwenCodeContext,
   extractRooCodeContext,
   extractVscodeCopilotContext,
+  parseAgenttySessions,
   parseAmpSessions,
   parseAntigravitySessions,
   parseClaudeSessions,
@@ -85,6 +87,7 @@ const ALL_SOURCES: SessionSource[] = [
   'vscode-copilot',
   'jcode',
   'freebuff',
+  'agentty',
 ];
 
 const parsers: Record<SessionSource, () => Promise<UnifiedSession[]>> = {
@@ -112,6 +115,7 @@ const parsers: Record<SessionSource, () => Promise<UnifiedSession[]>> = {
   'vscode-copilot': parseVscodeCopilotSessions,
   jcode: parseJcodeSessions,
   freebuff: parseFreebuffSessions,
+  agentty: parseAgenttySessions,
 };
 
 const extractors: Record<SessionSource, (s: UnifiedSession) => Promise<SessionContext>> = {
@@ -139,6 +143,7 @@ const extractors: Record<SessionSource, (s: UnifiedSession) => Promise<SessionCo
   'vscode-copilot': extractVscodeCopilotContext,
   jcode: extractJcodeContext,
   freebuff: extractFreebuffContext,
+  agentty: extractAgenttyContext,
 };
 
 async function main() {

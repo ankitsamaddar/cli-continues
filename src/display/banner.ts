@@ -16,7 +16,7 @@ const FALLBACK_BANNER_LINE: RotatingBannerLine = () =>
 const PRESET_PROMO_LINES: RotatingBannerLine[] = [
   () =>
     `${chalk.gray('🎛️ Preset:')} ${chalk.cyan('full')} ${chalk.gray(
-      'is ideal for rich handoff context (npx continues --preset full).',
+      'is ideal for rich handoff context (bunx continues --preset full).',
     )}`,
   () =>
     `${chalk.gray('🎛️ Preset:')} ${chalk.cyan('minimal')} ${chalk.gray(
@@ -36,7 +36,7 @@ const STAR_PROMO_LINES: RotatingBannerLine[] = [
   () =>
     `${chalk.bgHex('#FFD93D').black.bold(' ⭐ LOVE CONTINUES? ')} ${chalk
       .hex('#FFD93D')
-      .bold('Star:')} ${chalk.hex('#00FFC8').bold('github.com/yigitkonur/cli-continues')}`,
+      .bold('Star:')} ${chalk.hex('#00FFC8').bold('github.com/ankitsamaddar/cli-continues')}`,
 ];
 
 const GENERAL_BANNER_LINES: RotatingBannerLine[] = [
@@ -308,7 +308,7 @@ export async function showBanner(version: string, supportsColor: boolean): Promi
       chalk.cyan('verbose') +
       chalk.gray(' · ') +
       chalk.cyan('full') +
-      chalk.gray(' (eg: npx continues --preset full for better context handoff!)'),
+      chalk.gray(' (eg: bunx continues --preset full for better context handoff!)'),
   );
   console.log(`  ${chalk.gray('💡 cont <n> or continues <tool> to quick-resume')}`);
   return await showRotatingBannerLine();

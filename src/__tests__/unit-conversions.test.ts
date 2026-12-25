@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ConversationMessage, SessionContext, SessionSource, UnifiedSession } from '../types/index.js';
 import { generateHandoffMarkdown, getSourceLabels } from '../utils/markdown.js';
 import {
+  createAgenttyFixture,
   createAmpFixture,
   createAntigravityFixture,
   createClaudeFixture,
@@ -521,6 +522,7 @@ beforeAll(() => {
   fixtures['mistral-vibe'] = createMistralVibeFixture();
   fixtures.jcode = createJcodeFixture();
   fixtures.freebuff = createFreebuffFixture();
+  fixtures.agentty = createAgenttyFixture();
   fixtures['vscode-copilot'] = createVscodeCopilotFixture();
   fixtures.crush = createCrushFixture();
   fixtures.devin = createDevinFixture();
@@ -1107,8 +1109,8 @@ beforeAll(() => {
     markdown: generateHandoffMarkdown(mistralVibeSession, mistralVibeMsgs, [], [], []),
   };
 
-  // JCode & Freebuff
-  for (const source of ['jcode', 'freebuff'] as const) {
+  // JCode, Freebuff & Agentty
+  for (const source of ['jcode', 'freebuff', 'agentty'] as const) {
     const session: UnifiedSession = {
       id: `test-${source}-session-1`,
       source,

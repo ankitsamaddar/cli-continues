@@ -22,6 +22,11 @@ export async function resumeCommand(
     configPath?: string;
     chain?: boolean;
     debugPrompt?: boolean;
+    open?: boolean;
+    noOpen?: boolean;
+    copy?: boolean;
+    until?: string;
+    native?: boolean;
   },
   context: { isTTY: boolean },
   forwarding?: HandoffForwardingOptions,
@@ -72,6 +77,10 @@ export async function resumeCommand(
       configPath: options.configPath,
       chain: options.chain,
       debugPrompt: options.debugPrompt,
+      noOpen: options.open === false || options.noOpen === true,
+      copy: options.copy,
+      until: options.until ? Number.parseInt(options.until, 10) || undefined : undefined,
+      native: options.native,
     };
 
     if (options.debugPrompt && !target) {

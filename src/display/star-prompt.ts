@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import * as clack from '@clack/prompts';
 import chalk from 'chalk';
 
-const REPO = 'yigitkonur/cli-continues';
+const REPO = 'ankitsamaddar/cli-continues';
 
 function statePath(): string {
   return join(homedir(), '.continues', 'star-prompt.json');

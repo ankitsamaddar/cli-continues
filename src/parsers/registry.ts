@@ -9,6 +9,7 @@ import {
   type ForwardMapResult,
   normalizeAgentSandbox,
 } from '../utils/forward-flags.js';
+import { extractAgenttyContext, parseAgenttySessions } from './agentty.js';
 import { extractAmpContext, parseAmpSessions } from './amp.js';
 import { extractAntigravityContext, parseAntigravitySessions } from './antigravity.js';
 import { extractClaudeContext, parseClaudeSessions } from './claude.js';
@@ -211,6 +212,94 @@ function mapGeminiFlags(context: ForwardFlagMapContext): ForwardMapResult {
 
   for (const serverName of context.consumeAllCsvStrings('allowedMcpServerNames')) {
     args.push('--allowed-mcp-server-names', serverName);
+  }
+
+  return { mappedArgs: args };
+}
+
+function mapMistralVibeFlags(context: ForwardFlagMapContext): ForwardMapResult {
+  const args: string[] = [];
+
+  const autoOccurrences = collectAutoApproveOccurrences(context);
+  if (autoOccurrences.length > 0) {
+    context.consume(...autoOccurrences);
+    args.push('--auto-approve');
+  }
+
+  const model = context.latestString('model');
+  if (model) {
+    context.consumeKeys('model');
+    args.push('--model', model);
+  }
+
+  for (const directory of context.consumeAllCsvStrings('addDir', 'includeDirectories')) {
+    args.push('--add-dir', directory);
+  }
+
+  const cwd = context.latestString('cd', 'workspace');
+  if (cwd) {
+    context.consumeKeys('cd', 'workspace');
+    args.push('--workdir', cwd);
+  }
+
+  return { mappedArgs: args };
+}
+
+function mapJcodeFlags(context: ForwardFlagMapContext): ForwardMapResult {
+  const args: string[] = [];
+
+  const model = context.latestString('model');
+  if (model) {
+    context.consumeKeys('model');
+    args.push('--model', model);
+  }
+
+  const cwd = context.latestString('cd', 'workspace');
+  if (cwd) {
+    context.consumeKeys('cd', 'workspace');
+    args.push('--cwd', cwd);
+  }
+
+  return { mappedArgs: args };
+}
+
+function mapFreebuffFlags(context: ForwardFlagMapContext): ForwardMapResult {
+  const args: string[] = [];
+
+  const autoOccurrences = collectAutoApproveOccurrences(context);
+  if (autoOccurrences.length > 0) {
+    context.consume(...autoOccurrences);
+    args.push('--trust-agents');
+  }
+
+  const cwd = context.latestString('cd', 'workspace');
+  if (cwd) {
+    context.consumeKeys('cd', 'workspace');
+    args.push('--cwd', cwd);
+  }
+
+  return { mappedArgs: args };
+}
+
+function mapAgenttyFlags(context: ForwardFlagMapContext): ForwardMapResult {
+  const args: string[] = [];
+
+  const model = context.latestString('model');
+  if (model) {
+    context.consumeKeys('model');
+    args.push('--model', model);
+  }
+
+  const cwd = context.latestString('cd', 'workspace');
+  if (cwd) {
+    context.consumeKeys('cd', 'workspace');
+    args.push('--workspace', cwd);
+  }
+
+  const planOccurrences = normalizePlanOccurrences(context);
+  if (planOccurrences.length > 0) {
+    context.consume(...planOccurrences);
+    args.push('--read-only');
   }
 
   return { mappedArgs: args };
@@ -962,7 +1051,7 @@ register({
   parseSessions: parseAntigravitySessions,
   extractContext: extractAntigravityContext,
   nativeResumeArgs: (s) => ['--conversation', s.id],
-  crossToolArgs: (prompt) => [prompt],
+  crossToolArgs: (prompt) => ['--prompt-interactive', prompt],
   resumeCommandDisplay: (s) => `agy --conversation ${s.id} (or: antigravity --conversation ${s.id})`,
   mapHandoffFlags: mapAntigravityFlags,
 });
@@ -1080,6 +1169,7 @@ register({
   nativeResumeArgs: (s) => ['--resume', s.id],
   crossToolArgs: (prompt) => [prompt],
   resumeCommandDisplay: (s) => `vibe --resume ${s.id}`,
+  mapHandoffFlags: mapMistralVibeFlags,
 });
 
 // ── VS Code Copilot Chat ─────────────────────────────────────────────
@@ -1111,6 +1201,7 @@ register({
   nativeResumeArgs: (s) => ['--resume', s.id],
   crossToolArgs: (prompt) => ['run', prompt],
   resumeCommandDisplay: (s) => `jcode --resume ${s.id}`,
+  mapHandoffFlags: mapJcodeFlags,
 });
 
 // ── Freebuff ─────────────────────────────────────────────────────────
@@ -1127,6 +1218,25 @@ register({
   nativeResumeArgs: (s) => ['--continue', s.id],
   crossToolArgs: () => [],
   resumeCommandDisplay: (s) => `freebuff --continue ${s.id}`,
+  mapHandoffFlags: mapFreebuffFlags,
+});
+
+// ── Agentty (now Xibe) ───────────────────────────────────────────────
+register({
+  name: 'agentty',
+  label: 'Agentty / Xibe',
+  color: chalk.hex('#8B5CF6'),
+  storagePath: '~/.agentty/threads/ (or ~/.xibe/threads/)',
+  envVar: 'AGENTTY_HOME',
+  extraEnvVars: ['AGENTTY_THREADS_DIR', 'XIBE_HOME'],
+  binaryName: 'agentty',
+  binaryFallbacks: ['xibe'],
+  parseSessions: parseAgenttySessions,
+  extractContext: extractAgenttyContext,
+  nativeResumeArgs: (s) => ['run', '--resume', s.id],
+  crossToolArgs: () => [],
+  resumeCommandDisplay: (s) => `agentty run --resume ${s.id}`,
+  mapHandoffFlags: mapAgenttyFlags,
 });
 
 // ── Completeness assertion ──────────────────────────────────────────

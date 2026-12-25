@@ -1,7 +1,7 @@
 {
   "name": "continues",
-  "version": "4.1.1",
-  "description": "Never lose context. Resume any AI coding session across Claude Code, Codex, Copilot, Gemini CLI, Cursor, Amp, Cline, Roo Code, Kilo Code, Kiro, Crush, OpenCode, Droid, Antigravity, Pi, OMP, Devin & CommandCode.",
+  "version": "4.2.0",
+  "description": "Never lose context. Resume any AI coding session across Claude Code, Codex, Copilot, Gemini CLI, Cursor, Amp, Cline, Roo Code, Kilo Code, Kiro, Crush, OpenCode, Droid, Antigravity, Kimi, Qwen Code, Pi, OMP, Devin, CommandCode, Mistral Vibe, VS Code Copilot, JCode, Freebuff & Agentty.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
@@ -33,15 +33,15 @@
     "lint": "biome check src/",
     "lint:fix": "biome check --write src/",
     "format": "biome format --write src/",
-    "check": "pnpm lint && pnpm build",
-    "link": "pnpm build && pnpm link --global",
+    "check": "bun run lint && bun run build",
+    "link": "bun run build && bun link",
     "version:patch": "npm version patch",
     "version:minor": "npm version minor",
     "version:major": "npm version major"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/yigitkonur/cli-continues.git"
+    "url": "git+https://github.com/ankitsamaddar/cli-continues.git"
   },
   "keywords": [
     "ai",
@@ -68,9 +68,9 @@
   "author": "Yigit Konur",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/yigitkonur/cli-continues/issues"
+    "url": "https://github.com/ankitsamaddar/cli-continues/issues"
   },
-  "homepage": "https://github.com/yigitkonur/cli-continues#readme",
+  "homepage": "https://github.com/ankitsamaddar/cli-continues#readme",
   "engines": {
     "node": ">=22.5.0"
   },

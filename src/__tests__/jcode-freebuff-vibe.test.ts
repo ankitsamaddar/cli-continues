@@ -2,10 +2,11 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { extractAgenttyContext, parseAgenttySessions } from '../parsers/agentty.js';
 import { extractFreebuffContext, parseFreebuffSessions } from '../parsers/freebuff.js';
 import { extractJcodeContext, parseJcodeSessions } from '../parsers/jcode.js';
 import { extractMistralVibeContext, parseMistralVibeSessions } from '../parsers/mistral-vibe.js';
-import { createFreebuffFixture, createJcodeFixture } from './fixtures/index.js';
+import { createAgenttyFixture, createFreebuffFixture, createJcodeFixture } from './fixtures/index.js';
 
 const tempDirs: string[] = [];
 
@@ -153,5 +154,27 @@ describe('Mistral Vibe unified session parser', () => {
     expect(ctx.recentMessages).toHaveLength(2);
     expect(ctx.filesModified).toContain('/home/user/project/proxy.ts');
     expect(ctx.sessionNotes?.reasoning).toContain('We should check the server config and verify all proxy endpoints.');
+  });
+});
+
+describe('Agentty parser', () => {
+  it('discovers threads from AGENTTY_HOME and extracts messages, tool calls, and reasoning', async () => {
+    const fixture = createAgenttyFixture();
+    tempDirs.push(fixture.root);
+    vi.stubEnv('AGENTTY_HOME', fixture.root);
+
+    const sessions = await parseAgenttySessions();
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0].source).toBe('agentty');
+    expect(sessions[0].cwd).toBe('/home/user/project');
+    expect(sessions[0].summary).toBe('Fix auth bug');
+
+    const ctx = await extractAgenttyContext(sessions[0]);
+    expect(ctx.recentMessages).toHaveLength(2);
+    expect(ctx.recentMessages[0].content).toBe('Fix the authentication bug in login.ts');
+    expect(ctx.filesModified).toContain('src/login.ts');
+    expect(ctx.sessionNotes?.reasoning).toContain(
+      'Checked login.ts and verified that token expiry validation was missing.',
+    );
   });
 });

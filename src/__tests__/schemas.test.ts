@@ -42,8 +42,8 @@ import { EDIT_TOOLS, READ_TOOLS, SHELL_TOOLS, TOOL_NAMES, WRITE_TOOLS } from '..
 // ── tool-names.ts ────────────────────────────────────────────────────────────
 
 describe('TOOL_NAMES', () => {
-  it('contains exactly 24 tools', () => {
-    expect(TOOL_NAMES).toHaveLength(24);
+  it('contains exactly 25 tools', () => {
+    expect(TOOL_NAMES).toHaveLength(25);
   });
 
   it('includes all known tools', () => {
@@ -72,6 +72,7 @@ describe('TOOL_NAMES', () => {
       'vscode-copilot',
       'jcode',
       'freebuff',
+      'agentty',
     ];
     expect([...TOOL_NAMES]).toEqual(expected);
   });

@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>continues — Cross-Tool AI Session Handoff CLI</title>
+  <meta name="description" content="Resume AI coding sessions across 24 tools including Claude Code, Codex, Gemini, JCode, Freebuff, Mistral Vibe, Antigravity, and more." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#overview">
+        <span class="brand-badge">cont</span>
+        <span class="brand-name">continues</span>
+        <span class="version-pill" id="version-pill">v4.2.0</span>
+      </a>
+      <nav class="topnav">
+        <a href="#install">Install</a>
+        <a href="#tools">25 Tools</a>
+        <a href="#commands">Commands</a>
+        <a href="#config">Config</a>
+        <a href="https://github.com/ankitsamaddar/cli-continues" target="_blank" rel="noreferrer">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-group">
+        <div class="sidebar-title">Getting Started</div>
+        <a href="#overview">Overview</a>
+        <a href="#install">Installation</a>
+        <a href="#local-build">Local Build</a>
+        <a href="#binaries">Prebuilt Binaries</a>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-title">Reference</div>
+        <a href="#tools">Supported Tools (25)</a>
+        <a href="#commands">CLI Commands</a>
+        <a href="#presets">Verbosity Presets</a>
+        <a href="#config">Configuration &amp; Env</a>
+      </div>
+    </aside>
+
+    <main class="content">
+      <section id="overview" class="hero">
+        <p class="eyebrow">Cross-Tool AI Session Handoff CLI</p>
+        <h1>Pick up any AI coding session, in any other tool.</h1>
+        <p class="lead">
+          <code>continues</code> reads native session storage (read-only) from <strong>25 AI coding agents</strong>,
+          extracts messages, file diffs, tool activity, todos, plans, memories, and reasoning, and hands them off
+          to your next tool — <strong>600 cross-tool paths</strong>.
+        </p>
+        <div class="hero-actions">
+          <div class="code-box">
+            <code>bunx continues</code>
+            <button class="copy-btn" data-copy="bunx continues">Copy</button>
+          </div>
+          <a class="btn-secondary" href="#binaries">Download Binary</a>
+        </div>
+
+        <div class="pipeline-grid">
+          <div class="card">
+            <h3>1. Discovery</h3>
+            <p>Scans native storage across all 25 tools with cached indexing at <code>~/.continues/sessions.jsonl</code>.</p>
+          </div>
+          <div class="card">
+            <h3>2. Parsing</h3>
+            <p>Reads JSONL, JSON, YAML, SQLite, and Protobuf formats strictly read-only — never mutates tool state.</p>
+          </div>
+          <div class="card">
+            <h3>3. Extraction</h3>
+            <p>Pulls recent messages, file changes, tool calls, todos, plans, memories, and reasoning highlights.</p>
+          </div>
+          <div class="card">
+            <h3>4. Handoff</h3>
+            <p>Writes a per-session <code>.continues-handoff-*.md</code> and launches the target CLI ready for your instructions.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="install">
+        <h2>Installation</h2>
+        <p>Run directly with Bun without installing, or install globally:</p>
+        <div class="code-block">
+          <button class="copy-btn" data-copy="bunx continues">Copy</button>
+          <pre><code>bunx continues</code></pre>
+        </div>
+        <div class="code-block">
+          <button class="copy-btn" data-copy="bun install -g continues">Copy</button>
+          <pre><code>bun install -g continues    # gives you `continues` and `cont`</code></pre>
+        </div>
+
+        <h3 id="local-build">Install from Local Build</h3>
+        <div class="code-block">
+          <button class="copy-btn" data-copy="git clone https://github.com/ankitsamaddar/cli-continues&#10;cd cli-continues&#10;bun install&#10;bun run build&#10;bun link">Copy</button>
+          <pre><code>git clone https://github.com/ankitsamaddar/cli-continues
+cd cli-continues
+bun install
+bun run build
+bun link                    # installs `continues` and `cont` globally</code></pre>
+        </div>
+
+        <h3 id="binaries">Prebuilt Cross-Platform Executables</h3>
+        <p>Every tagged release publishes standalone single-file binaries on GitHub Releases (no runtime required):</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Platform</th><th>Architecture</th><th>Artifact</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Linux</td><td>x86_64</td><td><code>continues-linux-x64</code></td></tr>
+              <tr><td>Linux</td><td>ARM64</td><td><code>continues-linux-arm64</code></td></tr>
+              <tr><td>macOS</td><td>Intel (x64)</td><td><code>continues-darwin-x64</code></td></tr>
+              <tr><td>macOS</td><td>Apple Silicon (arm64)</td><td><code>continues-darwin-arm64</code></td></tr>
+              <tr><td>Windows</td><td>x86_64</td><td><code>continues-windows-x64.exe</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="tools">
+        <div class="section-head">
+          <h2>Supported Tools (25)</h2>
+          <input id="tool-filter" type="search" placeholder="Filter tools, formats, or paths..." aria-label="Filter tools" />
+        </div>
+        <div class="table-wrap">
+          <table id="tools-table">
+            <thead>
+              <tr><th>Tool</th><th>CLI ID</th><th>Format</th><th>Storage Path</th><th>Env Override</th></tr>
+            </thead>
+            <tbody id="tools-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="commands">
+        <h2>CLI Commands</h2>
+        <div class="code-block">
+          <button class="copy-btn" data-copy="continues&#10;continues list -q auth&#10;continues resume abc123 --in jcode --native&#10;continues resume abc123 --in gemini --until 8 --copy --no-open&#10;continues doctor">Copy</button>
+          <pre><code>continues                              # interactive TUI picker
+continues list                         # current directory sessions (--all for global)
+continues list -q auth                 # keyword search across sessions
+continues doctor                       # check installed CLIs &amp; storage paths
+continues resume abc123 --in jcode --native   # brand-new native session (16 writers)
+continues resume abc123 --in gemini    # cross-tool handoff (with live git snapshot)
+continues resume abc123 --in gemini --until 8 --copy --no-open
+continues resume abc123 --in codex --debug-prompt
+continues inspect abc123 --preset full # inspect parsed context
+continues dump all ./sessions          # export all sessions to markdown
+continues scan --rebuild               # force-rebuild session index</code></pre>
+        </div>
+        <p class="note">
+          Opt-in <code>--native</code> writers (brand-new files only, never modify existing sessions): <code>claude</code>,
+          <code>codex</code>, <code>copilot</code>, <code>opencode</code>, <code>cursor</code>, <code>kilo-code</code>,
+          <code>antigravity</code>, <code>kimi</code>, <code>qwen-code</code>, <code>pi</code>, <code>omp</code>,
+          <code>devin</code>, <code>mistral-vibe</code>, <code>jcode</code>, <code>agentty</code>/<code>xibe</code>,
+          and <code>freebuff</code>. Other tools fall back to <code>.continues-handoff-&lt;id&gt;.md</code>.
+        </p>
+      </section>
+
+      <section id="presets">
+        <h2>Verbosity Presets</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Preset</th><th>Messages</th><th>Tool Samples</th><th>Subagent Detail</th><th>When to Use</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>minimal</code></td><td>3</td><td>0</td><td>None</td><td>Quick context, token-constrained targets</td></tr>
+              <tr><td><code>standard</code></td><td>10</td><td>5</td><td>500 chars</td><td>Default balanced handoff</td></tr>
+              <tr><td><code>verbose</code></td><td>20</td><td>10</td><td>2000 chars</td><td>Debugging, multi-file tasks</td></tr>
+              <tr><td><code>full</code></td><td>50</td><td>All</td><td>Everything</td><td>Complete session capture</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="config">
+        <h2>Configuration &amp; Environment</h2>
+        <p>Drop a <code>.continues.yml</code> in your project root or <code>~/.continues/config.yml</code>:</p>
+        <div class="code-block">
+          <button class="copy-btn" data-copy="preset: verbose&#10;recentMessages: 15&#10;shell:&#10;  maxSamples: 10&#10;  stdoutLines: 20">Copy</button>
+          <pre><code>preset: verbose
+recentMessages: 15
+shell:
+  maxSamples: 10
+  stdoutLines: 20</code></pre>
+        </div>
+        <p>
+          You can also set per-tool default launch arguments via <code>CONTINUES_&lt;TOOL&gt;_ARGS</code> (for example,
+          <code>CONTINUES_CLAUDE_ARGS="--dangerously-skip-permissions"</code>).
+        </p>
+      </section>
+
+      <footer class="footer">
+        MIT License · <a href="https://github.com/ankitsamaddar/cli-continues" target="_blank" rel="noreferrer">cli-continues</a>
+      </footer>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

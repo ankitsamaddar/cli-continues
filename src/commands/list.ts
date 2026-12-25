@@ -4,12 +4,21 @@ import { formatSessionColored } from '../display/format.js';
 import { showNoSessionsHelp } from '../display/help.js';
 import type { SessionSource, UnifiedSession } from '../types/index.js';
 import { getAllSessions, getSessionsBySource, sessionsToJsonl } from '../utils/index.js';
+import { matchesCwd } from '../utils/slug.js';
 
 /**
  * List sessions command handler
  */
 export async function listCommand(
-  options: { source?: string; limit: string; json?: boolean; jsonl?: boolean; rebuild?: boolean },
+  options: {
+    source?: string;
+    limit: string;
+    json?: boolean;
+    jsonl?: boolean;
+    rebuild?: boolean;
+    all?: boolean;
+    query?: string;
+  },
   context: { isTTY: boolean },
 ): Promise<void> {
   try {
@@ -21,6 +30,18 @@ export async function listCommand(
       sessions = await getSessionsBySource(options.source as SessionSource, options.rebuild);
     } else {
       sessions = await getAllSessions(options.rebuild);
+    }
+
+    if (!options.all) {
+      const cwd = process.cwd();
+      sessions = sessions.filter((s) => matchesCwd(s.cwd, cwd));
+    }
+
+    if (options.query?.trim()) {
+      const q = options.query.trim().toLowerCase();
+      sessions = sessions.filter((s) =>
+        [s.id, s.summary, s.cwd, s.repo, s.branch, s.source, s.model].some((v) => v?.toLowerCase().includes(q)),
+      );
     }
 
     if (spinner) spinner.stop();

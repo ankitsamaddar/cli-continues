@@ -562,6 +562,39 @@ function parseUserConfig(raw: unknown): VerbosityConfig {
  * Partial configs are deep-merged over the selected preset defaults,
  * so users only need to specify the fields they want to change.
  */
+export const CONFIG_SCHEMA_URL =
+  'https://raw.githubusercontent.com/ankitsamaddar/cli-continues/main/.continues.schema.json';
+
+export const DEFAULT_CONFIG_YAML = `# yaml-language-server: $schema=${CONFIG_SCHEMA_URL}
+preset: standard
+# recentMessages: 10
+# maxMessageChars: 500
+# shell:
+#   maxSamples: 8
+#   stdoutLines: 5
+#   stderrLines: 5
+#   maxChars: 2000
+`;
+
+/**
+ * Create a default .continues.yml in the current working directory if absent.
+ * Uses flag 'wx' so existing files are never overwritten.
+ */
+export function ensureDefaultConfigFile(cwd: string = process.cwd()): string | null {
+  const targetPath = path.resolve(cwd, '.continues.yml');
+  try {
+    fs.writeFileSync(targetPath, DEFAULT_CONFIG_YAML, { encoding: 'utf8', flag: 'wx' });
+    logger.info('Created default config file:', targetPath);
+    return targetPath;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code !== 'EEXIST') {
+      logger.debug('Could not create default .continues.yml:', targetPath, err);
+    }
+    return null;
+  }
+}
+
 export function loadConfig(configPath?: string): VerbosityConfig {
   const candidates: string[] = [];
 
@@ -588,6 +621,10 @@ export function loadConfig(configPath?: string): VerbosityConfig {
       logger.warn(`Failed to read config at ${filePath}: ${msg}`);
       // Continue to next candidate
     }
+  }
+
+  if (!configPath && !process.env.VITEST) {
+    ensureDefaultConfigFile();
   }
 
   logger.debug('No config file found, using standard preset');

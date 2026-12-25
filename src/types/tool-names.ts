@@ -29,6 +29,7 @@ export const TOOL_NAMES = Object.freeze([
   'vscode-copilot',
   'jcode',
   'freebuff',
+  'agentty',
 ] as const);
 
 /** Source CLI tool — derived from TOOL_NAMES, never defined manually */

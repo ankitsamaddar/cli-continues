@@ -263,25 +263,32 @@ export async function extractContext(session: UnifiedSession, config?: Verbosity
 }
 
 /**
- * Save context to disk for cross-tool injection
+ * Save context to disk for cross-tool injection, namespaced by source and session ID
+ * so sessions from different tools that share an ID never collide.
  */
 export function saveContext(context: SessionContext): string {
   ensureDirectories();
 
-  const contextPath = path.join(CONTEXTS_DIR, `${context.session.id}.md`);
+  const safeId = context.session.id.replace(/[^\w.-]/g, '_');
+  const contextPath = path.join(CONTEXTS_DIR, `${context.session.source}-${safeId}.md`);
   fs.writeFileSync(contextPath, context.markdown);
 
   return contextPath;
 }
 
 /**
- * Get cached context if available
+ * Get cached context if available (checks source-namespaced path first, then legacy ID-only path)
  */
-export function getCachedContext(sessionId: string): string | null {
-  const contextPath = path.join(CONTEXTS_DIR, `${sessionId}.md`);
+export function getCachedContext(sessionId: string, source?: SessionSource): string | null {
+  const safeId = sessionId.replace(/[^\w.-]/g, '_');
+  const candidates = source
+    ? [path.join(CONTEXTS_DIR, `${source}-${safeId}.md`), path.join(CONTEXTS_DIR, `${safeId}.md`)]
+    : [path.join(CONTEXTS_DIR, `${safeId}.md`)];
 
-  if (fs.existsSync(contextPath)) {
-    return fs.readFileSync(contextPath, 'utf8');
+  for (const contextPath of candidates) {
+    if (fs.existsSync(contextPath)) {
+      return fs.readFileSync(contextPath, 'utf8');
+    }
   }
 
   return null;

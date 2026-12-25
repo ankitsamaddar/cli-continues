@@ -16,6 +16,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  extractAgenttyContext,
   extractAmpContext,
   extractAntigravityContext,
   extractClaudeContext,
@@ -40,6 +41,7 @@ import {
   extractQwenCodeContext,
   extractRooCodeContext,
   extractVscodeCopilotContext,
+  parseAgenttySessions,
   parseAmpSessions,
   parseAntigravitySessions,
   parseClaudeSessions,
@@ -93,6 +95,7 @@ const ALL_SOURCES: SessionSource[] = [
   'vscode-copilot',
   'jcode',
   'freebuff',
+  'agentty',
 ];
 
 const parsers: Record<SessionSource, () => Promise<UnifiedSession[]>> = {
@@ -120,6 +123,7 @@ const parsers: Record<SessionSource, () => Promise<UnifiedSession[]>> = {
   'vscode-copilot': parseVscodeCopilotSessions,
   jcode: parseJcodeSessions,
   freebuff: parseFreebuffSessions,
+  agentty: parseAgenttySessions,
 };
 
 const extractors: Record<SessionSource, (s: UnifiedSession) => Promise<SessionContext>> = {
@@ -147,6 +151,7 @@ const extractors: Record<SessionSource, (s: UnifiedSession) => Promise<SessionCo
   'vscode-copilot': extractVscodeCopilotContext,
   jcode: extractJcodeContext,
   freebuff: extractFreebuffContext,
+  agentty: extractAgenttyContext,
 };
 
 // Results directory
@@ -347,6 +352,7 @@ describe('E2E: 20 Cross-Tool Conversion Paths', () => {
           'vscode-copilot': 'VS Code Copilot',
           jcode: 'JCode',
           freebuff: 'Freebuff',
+          agentty: 'Agentty',
         };
         const sourceLabel = sourceLabels[source];
 

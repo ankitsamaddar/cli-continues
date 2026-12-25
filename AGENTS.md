@@ -43,7 +43,7 @@ All five steps are required. Missing any one is a bug. See `CLAUDE.md` for detai
 
 ## Anti-Patterns to Avoid
 
-- **Writing to tool storage directories** — the tool is read-only. Any write to `~/.claude/`, `~/.codex/`, etc. is a severe bug.
+- **Writing to tool storage directories in parsers** — all parsers in `src/parsers/` are strictly read-only. Opt-in native session writers live exclusively in `src/writers/`, must only run when `--native` is explicitly passed, and must only create **brand-new** session files (never modify, overwrite, or delete existing user sessions).
 - **`exec()` with string interpolation** — always use `spawn()` with an argument array in `resume.ts`. Session IDs and paths can contain shell metacharacters.
 - **`fs.readFileSync`/`fs.writeFileSync` in parsers** — these block the event loop. Use async fs APIs or shared streaming helpers.
 - **Duplicating parser-helpers** — `cleanSummary`, `extractRepoFromCwd`, `homeDir` live in `src/utils/parser-helpers.ts`. Import them; do not reimplement.

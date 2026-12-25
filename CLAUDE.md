@@ -9,17 +9,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Build & Development Commands
 
 ```bash
-pnpm install              # Install dependencies
-pnpm run build            # TypeScript compile (tsc) → dist/
-pnpm run dev              # Run with tsx (no build step)
-pnpm test                 # Run unit tests (vitest)
-pnpm run test:watch       # Watch mode
-pnpm run link             # Build + pnpm link --global (local testing as `continues` / `cont`)
+bun install               # Install dependencies
+bun run build             # TypeScript compile (tsc) → dist/
+bun run dev               # Run with tsx (no build step)
+bun run test              # Run unit tests (vitest)
+bun run test:watch        # Watch mode
+bun run link              # Build + bun link (local testing as `continues` / `cont`)
 ```
 
 Run a single test file:
 ```bash
-npx vitest run src/__tests__/unit-conversions.test.ts
+bunx vitest run src/__tests__/unit-conversions.test.ts
 ```
 
 Requires **Node.js 22+** (uses built-in `node:sqlite` for OpenCode parsing).

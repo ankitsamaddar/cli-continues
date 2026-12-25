@@ -1639,3 +1639,43 @@ export function createFreebuffFixture(): FixtureDir {
     cleanup: () => fs.rmSync(root, { recursive: true, force: true }),
   };
 }
+
+/**
+ * Create Agentty fixture (~/.agentty/threads/<id>.jsonl + <id>.meta.json)
+ */
+export function createAgenttyFixture(): FixtureDir {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'test-agentty-'));
+  const threadsDir = path.join(root, 'threads');
+  fs.mkdirSync(threadsDir, { recursive: true });
+
+  const id = '0123456789abcdef';
+  const nowSec = Math.floor(Date.now() / 1000);
+
+  fs.writeFileSync(
+    path.join(threadsDir, `${id}.meta.json`),
+    JSON.stringify({
+      id,
+      title: 'Fix auth bug',
+      workspace: '/home/user/project',
+      created_at: nowSec - 60,
+      updated_at: nowSec,
+    }),
+  );
+
+  const lines = [
+    JSON.stringify({ role: 'user', text: 'Fix the authentication bug in login.ts', timestamp: nowSec - 60 }),
+    JSON.stringify({
+      role: 'assistant',
+      text: 'I fixed the token check in login.ts.',
+      reasoning_summary: 'Checked login.ts and verified that token expiry validation was missing.',
+      timestamp: nowSec,
+      tool_calls: [{ id: 'tc1', name: 'edit_file', args: { path: 'src/login.ts' }, status: 'ok' }],
+    }),
+  ];
+  fs.writeFileSync(path.join(threadsDir, `${id}.jsonl`), `${lines.join('\n')}\n`);
+
+  return {
+    root,
+    cleanup: () => fs.rmSync(root, { recursive: true, force: true }),
+  };
+}

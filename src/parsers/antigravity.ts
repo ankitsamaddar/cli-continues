@@ -841,9 +841,60 @@ function dbBlob(value: unknown): Uint8Array | undefined {
   return value instanceof Uint8Array ? value : undefined;
 }
 
-function extractPrintableStrings(bytes: Uint8Array): string[] {
-  const raw = Buffer.from(bytes).toString('latin1');
-  return Array.from(raw.matchAll(/[ -~]{4,}/gu), (match) => match[0].trim()).filter(Boolean);
+function decodeProtoStrings(bytes: Uint8Array, depth = 0): string[] | null {
+  const out: string[] = [];
+  let i = 0;
+
+  while (i < bytes.length) {
+    let tag = 0;
+    let shift = 0;
+    while (i < bytes.length) {
+      const b = bytes[i++];
+      tag |= (b & 0x7f) << shift;
+      if (!(b & 0x80)) break;
+      shift += 7;
+      if (shift > 35) return null;
+    }
+
+    const wireType = tag & 7;
+    const fieldNumber = tag >>> 3;
+    if (fieldNumber === 0 || i > bytes.length) return null;
+
+    if (wireType === 0) {
+      while (i < bytes.length && (bytes[i++] & 0x80) !== 0) {
+        // skip varint
+      }
+    } else if (wireType === 1) {
+      i += 8;
+    } else if (wireType === 5) {
+      i += 4;
+    } else if (wireType === 2) {
+      let len = 0;
+      let lenShift = 0;
+      while (i < bytes.length) {
+        const b = bytes[i++];
+        len |= (b & 0x7f) << lenShift;
+        if (!(b & 0x80)) break;
+        lenShift += 7;
+        if (lenShift > 35) return null;
+      }
+      if (len < 0 || i + len > bytes.length) return null;
+      const sub = bytes.subarray(i, i + len);
+      i += len;
+
+      const nested = depth < 6 ? decodeProtoStrings(sub, depth + 1) : null;
+      if (nested && nested.length > 0) {
+        out.push(...nested);
+      } else if (sub.length >= 4) {
+        const str = Buffer.from(sub).toString('utf8');
+        if (!str.includes('\ufffd')) out.push(str);
+      }
+    } else {
+      return null;
+    }
+  }
+
+  return out;
 }
 
 function textLooksUseful(value: string): boolean {
@@ -851,25 +902,49 @@ function textLooksUseful(value: string): boolean {
   if (UUIDISH_RE.test(value.replace(/^\$/u, ''))) return false;
   if (UUIDISH_ANYWHERE_RE.test(value)) return false;
   if (value.includes('sessionID')) return false;
+  if (value.startsWith('<SKILL>') || value.startsWith('<USER_REQUEST>')) return false;
+  if (/^agent_misalignment_/iu.test(value)) return false;
+  if (/^call_\d+$/u.test(value)) return false;
   if (/\b(command|execute_url|read_url|mcp)\(\*\)/u.test(value)) return false;
   if (/^(sessionID|trajectory_id|model_enum|toolAction|toolSummary|CommandLine|Cwd|DirectoryPath)$/u.test(value)) {
     return false;
   }
   if (/^[A-Za-z_]+\(.\)$/u.test(value)) return false;
-  if (/^[A-Za-z0-9_-]{8,}$/u.test(value) && !value.includes(' ')) return false;
+  if (/^[A-Za-z0-9_+=/:-]{8,}$/u.test(value) && !value.includes(' ')) return false;
+  if (value.charCodeAt(0) < 0x20) return false;
   return /[A-Za-z][A-Za-z]/u.test(value);
 }
 
-function stringsFromStep(step: CliDbStep): string[] {
+function extractPrintableStrings(bytes: Uint8Array): string[] {
+  const raw = Buffer.from(bytes).toString('latin1');
+  return Array.from(raw.matchAll(/[ -~]{4,}/gu), (match) => match[0].trim()).filter(Boolean);
+}
+
+function rawStringsFromStep(step: CliDbStep): string[] {
   const chunks = [step.payload, step.metadata, step.taskDetails, step.renderInfo].filter(
     (value): value is Uint8Array => value !== undefined,
   );
   const strings: string[] = [];
   for (const chunk of chunks) {
-    strings.push(...Array.from(iterUtf8StringsInProto(chunk, 4)));
-    strings.push(...extractPrintableStrings(chunk));
+    const decoded = decodeProtoStrings(chunk);
+    if (decoded && decoded.length > 0) {
+      strings.push(...decoded);
+    } else {
+      strings.push(...Array.from(iterUtf8StringsInProto(chunk, 4)));
+      strings.push(...extractPrintableStrings(chunk));
+    }
   }
-  return Array.from(new Set(strings.map((value) => value.replace(/\s+/gu, ' ').trim()).filter(textLooksUseful)));
+  return strings;
+}
+
+function stringsFromStep(step: CliDbStep): string[] {
+  return Array.from(
+    new Set(
+      rawStringsFromStep(step)
+        .map((value) => value.replace(/\s+/gu, ' ').trim())
+        .filter(textLooksUseful),
+    ),
+  );
 }
 
 function parseJsonObjects(strings: string[]): Record<string, unknown>[] {
@@ -899,7 +974,16 @@ function cleanCliMessageText(value: string): string {
 function chooseCliText(strings: string[], preferred?: (value: string) => boolean): string | undefined {
   const candidates = strings
     .map(cleanCliMessageText)
-    .filter((value) => textLooksUseful(value) && !value.startsWith('{') && !value.startsWith('file://'));
+    .filter(
+      (value) =>
+        textLooksUseful(value) &&
+        !value.startsWith('{') &&
+        !value.startsWith('[') &&
+        !value.startsWith('file://') &&
+        !value.includes('":"') &&
+        !value.includes('","') &&
+        !/^[A-Za-z]:\\Users\\[^\\]+\\\.gemini\\/iu.test(value),
+    );
   const preferredMatch = preferred ? candidates.find(preferred) : undefined;
   return preferredMatch ?? candidates.sort((left, right) => right.length - left.length)[0];
 }
@@ -916,14 +1000,23 @@ function extractCliCwdFromStrings(strings: string[]): string | undefined {
   return undefined;
 }
 
-function readCliSteps(dbPath: string): CliDbStep[] {
+function readCliSteps(dbPath: string, limit?: number): CliDbStep[] {
   const handle = openCliConversationDb(dbPath);
   if (!handle) return [];
 
   try {
-    const rows = handle.db
-      .prepare('SELECT idx, step_type, metadata, task_details, render_info, step_payload FROM steps ORDER BY idx ASC')
-      .all();
+    const rows =
+      typeof limit === 'number'
+        ? handle.db
+            .prepare(
+              'SELECT idx, step_type, metadata, task_details, render_info, step_payload FROM steps ORDER BY idx ASC LIMIT ?',
+            )
+            .all(limit)
+        : handle.db
+            .prepare(
+              'SELECT idx, step_type, metadata, task_details, render_info, step_payload FROM steps ORDER BY idx ASC',
+            )
+            .all();
     return rows.flatMap((row): CliDbStep[] => {
       if (!isRecord(row) || typeof row.idx !== 'number' || typeof row.step_type !== 'number') return [];
       return [
@@ -945,16 +1038,35 @@ function readCliSteps(dbPath: string): CliDbStep[] {
   }
 }
 
-function readCliStepCount(dbPath: string): number | undefined {
+function readCliDiscoverySummary(dbPath: string, limit = 40): { steps: CliDbStep[]; stepCount?: number } {
   const handle = openCliConversationDb(dbPath);
-  if (!handle) return undefined;
+  if (!handle) return { steps: [] };
 
   try {
-    const row = handle.db.prepare('SELECT COUNT(*) AS count FROM steps').get();
-    return isRecord(row) && typeof row.count === 'number' ? row.count : undefined;
+    const countRow = handle.db.prepare('SELECT COUNT(*) AS count FROM steps').get();
+    const stepCount = isRecord(countRow) && typeof countRow.count === 'number' ? countRow.count : undefined;
+    const rows = handle.db
+      .prepare(
+        'SELECT idx, step_type, metadata, task_details, render_info, step_payload FROM steps ORDER BY idx ASC LIMIT ?',
+      )
+      .all(limit);
+    const steps = rows.flatMap((row): CliDbStep[] => {
+      if (!isRecord(row) || typeof row.idx !== 'number' || typeof row.step_type !== 'number') return [];
+      return [
+        {
+          idx: row.idx,
+          stepType: row.step_type,
+          payload: dbBlob(row.step_payload),
+          metadata: dbBlob(row.metadata),
+          taskDetails: dbBlob(row.task_details),
+          renderInfo: dbBlob(row.render_info),
+        },
+      ];
+    });
+    return { steps, stepCount };
   } catch (err) {
-    logger.debug('antigravity: failed to count cli conversation steps', dbPath, err);
-    return undefined;
+    logger.debug('antigravity: failed to read cli discovery summary', dbPath, err);
+    return { steps: [] };
   } finally {
     handle.close();
   }
@@ -1022,37 +1134,70 @@ function summarizeCliToolPayload(
 function extractFromCliDbSteps(steps: CliDbStep[], config: VerbosityConfig, fallbackDate: Date): RpcStepExtraction {
   const messages: ConversationMessage[] = [];
   const collector = new SummaryCollector(config);
+  const pendingTasks: string[] = [];
 
   for (const step of steps) {
-    const strings = stringsFromStep(step);
-    const objects = parseJsonObjects(strings);
+    const rawStrings = rawStringsFromStep(step);
+    const strings = Array.from(
+      new Set(rawStrings.map((value) => value.replace(/\s+/gu, ' ').trim()).filter(textLooksUseful)),
+    );
+    const objects = parseJsonObjects(rawStrings);
     const timestamp = fallbackDate;
 
     if (step.stepType === 14 || step.stepType === 23) {
       const text = chooseCliText(strings);
       if (text) messages.push({ role: 'user', content: text, timestamp });
     } else if (step.stepType === 15) {
-      const text = chooseCliText(strings, (value) => /^(I|I'll|I will|Done|The|We)\b/u.test(value));
+      const text = chooseCliText(strings, (value) => /^(I|I'll|I will|Done|The|We|Node|Here|Let)/u.test(value));
       if (text) messages.push({ role: 'assistant', content: text, timestamp });
     }
 
     for (const payload of objects) {
+      if (Array.isArray(payload.steps)) {
+        for (const item of payload.steps) {
+          if (isRecord(item) && typeof item.title === 'string') {
+            const status = typeof item.status === 'string' ? item.status : '';
+            if (status !== 'done' && status !== 'skipped') {
+              pendingTasks.push(item.title);
+            }
+          }
+        }
+        continue;
+      }
+
+      const serverName = firstString(payload, ['ServerName']);
+      const mcpTool = firstString(payload, ['ToolName']);
+      if (serverName && mcpTool) {
+        collector.add(
+          'mcp',
+          mcpSummary(`${serverName}/${mcpTool}`, JSON.stringify(payload.Arguments ?? {}).slice(0, 80)),
+        );
+        continue;
+      }
+
+      const isWritePayload =
+        payload.Replacement !== undefined ||
+        payload.Edits !== undefined ||
+        payload.Content !== undefined ||
+        payload.Overwrite !== undefined;
       const toolName =
         firstString(payload, ['toolName', 'name']) ??
         (firstString(payload, ['CommandLine', 'commandLine', 'command', 'cmd']) ? 'run_command' : undefined) ??
-        (extractFilePath(payload) ? 'view_file' : undefined) ??
+        (extractFilePath(payload) ? (isWritePayload ? 'edit_file' : 'view_file') : undefined) ??
         strings.find((value) => /^[a-z_]+$/u.test(value));
       if (toolName) summarizeCliToolPayload(toolName, payload, collector);
     }
   }
 
+  const dedupedTasks = [...new Set(pendingTasks)].slice(0, 20);
+
   return {
     messages,
     filesModified: collector.getFilesModified(),
     toolSummaries: collector.getSummaries(),
-    pendingTasks: [],
+    pendingTasks: dedupedTasks,
     sessionNotes: {
-      compactSummary: 'Extracted from Antigravity CLI conversation SQLite using best-effort protobuf string decoding.',
+      compactSummary: 'Extracted from Antigravity CLI conversation SQLite using protobuf wire decoding.',
     },
   };
 }
@@ -1410,7 +1555,8 @@ async function buildSessionFromRecord(record: AntigravityRecord): Promise<Unifie
   const stats = await pathStats(
     [record.conversationPath, record.cliConversationPath, ...artifactPaths].filter(isNonEmptyString),
   );
-  const cliSteps = record.cliConversationPath ? readCliSteps(record.cliConversationPath).slice(0, 40) : [];
+  const cliDiscovery = record.cliConversationPath ? readCliDiscoverySummary(record.cliConversationPath, 40) : undefined;
+  const cliSteps = cliDiscovery?.steps ?? [];
   const cliCwds = record.cliConversationPath ? await loadCliLastConversationCwds() : new Map<string, string>();
   const cliStrings = cliSteps.flatMap(stringsFromStep);
   const cliCwd = cliCwds.get(record.id) ?? extractCliCwdFromStrings(cliStrings);
@@ -1427,11 +1573,7 @@ async function buildSessionFromRecord(record: AntigravityRecord): Promise<Unifie
     source: SOURCE_NAME,
     cwd,
     repo: extractRepoFromCwd(cwd),
-    lines:
-      record.live?.stepCount ??
-      record.state?.stepCount ??
-      (record.cliConversationPath ? readCliStepCount(record.cliConversationPath) : undefined) ??
-      artifactPaths.length,
+    lines: record.live?.stepCount ?? record.state?.stepCount ?? cliDiscovery?.stepCount ?? artifactPaths.length,
     bytes: stats.bytes,
     createdAt,
     updatedAt,
