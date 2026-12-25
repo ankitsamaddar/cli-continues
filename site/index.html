@@ -5,21 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>continues — CLI documentation</title>
   <meta name="description" content="Read-only cross-tool session handoff CLI for 25 AI coding agents. Standalone binaries for Linux, macOS, and Windows." />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=4.2.3" />
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="#overview">
         <span class="brand-name">continues</span>
-        <span class="version-pill" id="version-pill">v4.2.2</span>
+        <span class="version-pill" id="version-pill">v4.2.3</span>
       </a>
       <nav class="topnav">
         <a href="#install">Install</a>
         <a href="#safety">Safety</a>
         <a href="#commands">Commands</a>
         <a href="#tools">Tools (25)</a>
-        <a href="#config">Config</a>
+        <a href="#presets">Config</a>
         <a href="https://github.com/ankitsamaddar/cli-continues/releases/latest" target="_blank" rel="noreferrer">Releases</a>
         <a href="https://github.com/ankitsamaddar/cli-continues" target="_blank" rel="noreferrer">GitHub</a>
       </nav>
@@ -64,19 +64,19 @@
         </p>
 
         <div class="os-tabs" role="tablist" aria-label="Operating system">
-          <button class="os-tab active" data-os="windows" role="tab" aria-selected="true">Windows (PowerShell)</button>
-          <button class="os-tab" data-os="unix" role="tab" aria-selected="false">Linux / macOS</button>
+          <button type="button" class="os-tab active" data-os="windows" role="tab" aria-selected="true">Windows (PowerShell)</button>
+          <button type="button" class="os-tab" data-os="unix" role="tab" aria-selected="false">Linux / macOS</button>
         </div>
 
         <div class="os-panel active" data-os="windows">
-          <div class="code-block">
-            <button class="copy-btn" data-copy="irm https://ankitsamaddar.github.io/cli-continues/install.ps1 | iex">Copy</button>
+          <div class="code-block" data-lang="powershell">
+            <div class="code-bar"><span>powershell</span><button type="button" class="copy-btn" data-copy="irm https://ankitsamaddar.github.io/cli-continues/install.ps1 | iex">Copy</button></div>
             <pre><code>irm https://ankitsamaddar.github.io/cli-continues/install.ps1 | iex</code></pre>
           </div>
         </div>
         <div class="os-panel" data-os="unix">
-          <div class="code-block">
-            <button class="copy-btn" data-copy="curl -fsSL https://ankitsamaddar.github.io/cli-continues/install.sh | sh">Copy</button>
+          <div class="code-block" data-lang="sh">
+            <div class="code-bar"><span>sh</span><button type="button" class="copy-btn" data-copy="curl -fsSL https://ankitsamaddar.github.io/cli-continues/install.sh | sh">Copy</button></div>
             <pre><code>curl -fsSL https://ankitsamaddar.github.io/cli-continues/install.sh | sh</code></pre>
           </div>
         </div>
@@ -126,7 +126,7 @@
 
         <h3>Update from the CLI</h3>
         <div class="code-block">
-          <button class="copy-btn" data-copy="continues update --check&#10;continues update">Copy</button>
+          <div class="code-bar"><span>sh</span><button type="button" class="copy-btn" data-copy="continues update --check&#10;continues update">Copy</button></div>
           <pre><code>continues update --check   # check GitHub Releases without modifying anything
 continues update           # alias: continues upgrade</code></pre>
         </div>
@@ -139,24 +139,24 @@ continues update           # alias: continues upgrade</code></pre>
       <section id="uninstall">
         <h2>Uninstall</h2>
         <div class="os-tabs" role="tablist" aria-label="Operating system">
-          <button class="os-tab active" data-os="windows" role="tab" aria-selected="true">Windows (PowerShell)</button>
-          <button class="os-tab" data-os="unix" role="tab" aria-selected="false">Linux / macOS</button>
+          <button type="button" class="os-tab active" data-os="windows" role="tab" aria-selected="true">Windows (PowerShell)</button>
+          <button type="button" class="os-tab" data-os="unix" role="tab" aria-selected="false">Linux / macOS</button>
         </div>
         <div class="os-panel active" data-os="windows">
           <div class="code-block">
-            <button class="copy-btn" data-copy="irm https://ankitsamaddar.github.io/cli-continues/uninstall.ps1 | iex">Copy</button>
+            <div class="code-bar"><span>powershell</span><button type="button" class="copy-btn" data-copy="irm https://ankitsamaddar.github.io/cli-continues/uninstall.ps1 | iex">Copy</button></div>
             <pre><code>irm https://ankitsamaddar.github.io/cli-continues/uninstall.ps1 | iex</code></pre>
           </div>
         </div>
         <div class="os-panel" data-os="unix">
           <div class="code-block">
-            <button class="copy-btn" data-copy="curl -fsSL https://ankitsamaddar.github.io/cli-continues/uninstall.sh | sh">Copy</button>
+            <div class="code-bar"><span>sh</span><button type="button" class="copy-btn" data-copy="curl -fsSL https://ankitsamaddar.github.io/cli-continues/uninstall.sh | sh">Copy</button></div>
             <pre><code>curl -fsSL https://ankitsamaddar.github.io/cli-continues/uninstall.sh | sh</code></pre>
           </div>
         </div>
         <p>Or run from the CLI directly:</p>
         <div class="code-block">
-          <button class="copy-btn" data-copy="continues uninstall&#10;continues uninstall --purge">Copy</button>
+          <div class="code-bar"><span>sh</span><button type="button" class="copy-btn" data-copy="continues uninstall&#10;continues uninstall --purge">Copy</button></div>
           <pre><code>continues uninstall          # remove binary and alias only
 continues uninstall --purge  # also remove ~/.continues cache and config</code></pre>
         </div>
@@ -196,7 +196,7 @@ continues uninstall --purge  # also remove ~/.continues cache and config</code><
         <h2>Build from Source</h2>
         <p>Requires <a href="https://bun.sh/" target="_blank" rel="noreferrer">Bun</a>.</p>
         <div class="code-block">
-          <button class="copy-btn" data-copy="git clone https://github.com/ankitsamaddar/cli-continues&#10;cd cli-continues&#10;bun install&#10;bun run build&#10;bun link">Copy</button>
+          <div class="code-bar"><span>sh</span><button type="button" class="copy-btn" data-copy="git clone https://github.com/ankitsamaddar/cli-continues&#10;cd cli-continues&#10;bun install&#10;bun run build&#10;bun link">Copy</button></div>
           <pre><code>git clone https://github.com/ankitsamaddar/cli-continues
 cd cli-continues
 bun install
@@ -219,7 +219,7 @@ bun link   # registers `continues` and `cont` globally</code></pre>
       <section id="commands">
         <h2>Commands</h2>
         <div class="code-block">
-          <button class="copy-btn" data-copy="continues&#10;continues list&#10;continues list -q auth --all&#10;continues doctor&#10;continues resume abc123 --in gemini&#10;continues resume abc123 --in jcode --native&#10;continues resume abc123 --in codex --debug-prompt">Copy</button>
+          <div class="code-bar"><span>sh</span><button type="button" class="copy-btn" data-copy="continues&#10;continues list&#10;continues list -q auth --all&#10;continues doctor&#10;continues resume abc123 --in gemini&#10;continues resume abc123 --in jcode --native&#10;continues resume abc123 --in codex --debug-prompt">Copy</button></div>
           <pre><code>continues                                      # interactive picker
 continues list                                 # current directory sessions
 continues list -q auth --all                   # global keyword search
@@ -277,7 +277,7 @@ continues uninstall                            # remove binary and alias</code><
           Resolution order: <code>--config &lt;path&gt;</code> → <code>.continues.yml</code> in cwd → <code>~/.continues/config.yml</code> → <code>standard</code>.
         </p>
         <div class="code-block">
-          <button class="copy-btn" data-copy="# yaml-language-server: $schema=https://raw.githubusercontent.com/ankitsamaddar/cli-continues/main/.continues.schema.json&#10;preset: standard&#10;recentMessages: 10&#10;shell:&#10;  maxSamples: 5&#10;  stdoutLines: 15">Copy</button>
+          <div class="code-bar"><span>yaml</span><button type="button" class="copy-btn" data-copy="# yaml-language-server: $schema=https://raw.githubusercontent.com/ankitsamaddar/cli-continues/main/.continues.schema.json&#10;preset: standard&#10;recentMessages: 10&#10;shell:&#10;  maxSamples: 5&#10;  stdoutLines: 15">Copy</button></div>
           <pre><code># yaml-language-server: $schema=https://raw.githubusercontent.com/ankitsamaddar/cli-continues/main/.continues.schema.json
 preset: standard
 recentMessages: 10
@@ -298,6 +298,6 @@ shell:
     </main>
   </div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=4.2.3"></script>
 </body>
 </html>

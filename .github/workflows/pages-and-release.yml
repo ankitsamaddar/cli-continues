@@ -31,6 +31,8 @@ jobs:
           if [[ "${{ github.ref }}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF_NAME}"
             sed -i "s/id=\"version-pill\">v[^<]*</id=\"version-pill\">${TAG}</" site/index.html
+            sed -i "s/styles\.css?v=[^\"]*/styles.css?v=${TAG}/g" site/index.html
+            sed -i "s/app\.js?v=[^\"]*/app.js?v=${TAG}/g" site/index.html
           fi
 
       - name: Setup Pages
