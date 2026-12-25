@@ -13,21 +13,22 @@ $Purge = $env:CONTINUES_PURGE -eq '1'
 $Targets = @(
   (Join-Path $InstallDir 'continues.exe'),
   (Join-Path $InstallDir 'continues.exe.old'),
+  (Join-Path $InstallDir 'continues.exe.del'),
   (Join-Path $InstallDir 'cont.cmd')
 )
 
 $Removed = 0
 foreach ($Target in $Targets) {
-  if (Test-Path $Target) {
+  if (Test-Path -LiteralPath $Target) {
     try {
-      Remove-Item -Force -Path $Target
+      Remove-Item -Force -LiteralPath $Target
       Write-Host "Removed $Target" -ForegroundColor Green
       $Removed++
     } catch {
       # If invoked from continues.exe itself, defer deletion via rename + cmd cleanup
       $Deferred = "$Target.del"
       try {
-        Move-Item -Force -Path $Target -Destination $Deferred
+        Move-Item -Force -LiteralPath $Target -Destination $Deferred
         Start-Process -WindowStyle Hidden -FilePath 'cmd.exe' -ArgumentList "/c ping 127.0.0.1 -n 2 > nul & del /f /q `"$Deferred`"" | Out-Null
         Write-Host "Scheduled removal of $Target" -ForegroundColor Yellow
         $Removed++

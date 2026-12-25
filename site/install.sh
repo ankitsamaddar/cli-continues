@@ -54,7 +54,7 @@ ASSET="continues-${PLAT}-${CPU}.tar.gz"
 
 if [ -z "$TAG" ]; then
   echo "Checking latest release for $REPO..."
-  TAG=$(curl -fsSL -H "Accept: application/vnd.github+json" \
+  TAG=$(curl -fsSL -H "Accept: application/vnd.github+json" -H "User-Agent: continues-installer" \
     "https://api.github.com/repos/${REPO}/releases/latest" \
     | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
     | head -n 1)
@@ -95,18 +95,20 @@ echo "Downloading ${ASSET} (${TAG})..."
 curl -fL --progress-bar "${BASE_URL}/${ASSET}" -o "${TMP_DIR}/${ASSET}"
 curl -fsSL "${BASE_URL}/SHA256SUMS.txt" -o "${TMP_DIR}/SHA256SUMS.txt"
 
-EXPECTED=$(grep " ${ASSET}\$" "${TMP_DIR}/SHA256SUMS.txt" | awk '{print $1}' | head -n 1)
+EXPECTED=$(tr -d '\r' < "${TMP_DIR}/SHA256SUMS.txt" | awk -v a="$ASSET" '$2 == a || $2 == "*" a {print tolower($1); exit}')
 if [ -z "$EXPECTED" ]; then
   echo "Error: could not find SHA-256 entry for ${ASSET} in SHA256SUMS.txt." >&2
   exit 1
 fi
 
 if command -v sha256sum >/dev/null 2>&1; then
-  ACTUAL=$(sha256sum "${TMP_DIR}/${ASSET}" | awk '{print $1}')
+  ACTUAL=$(sha256sum "${TMP_DIR}/${ASSET}" | awk '{print tolower($1)}')
 elif command -v shasum >/dev/null 2>&1; then
-  ACTUAL=$(shasum -a 256 "${TMP_DIR}/${ASSET}" | awk '{print $1}')
+  ACTUAL=$(shasum -a 256 "${TMP_DIR}/${ASSET}" | awk '{print tolower($1)}')
+elif command -v openssl >/dev/null 2>&1; then
+  ACTUAL=$(openssl dgst -sha256 "${TMP_DIR}/${ASSET}" | awk '{print tolower($NF)}')
 else
-  echo "Warning: sha256sum/shasum not found; skipping checksum verification." >&2
+  echo "Warning: sha256sum/shasum/openssl not found; skipping checksum verification." >&2
   ACTUAL="$EXPECTED"
 fi
 
@@ -128,7 +130,7 @@ fi
 mkdir -p "$INSTALL_DIR"
 chmod +x "${TMP_DIR}/continues"
 mv -f "${TMP_DIR}/continues" "$BIN_PATH"
-ln -sf "$BIN_PATH" "$ALIAS_PATH"
+ln -sf continues "$ALIAS_PATH"
 
 case ":${PATH}:" in
   *":${INSTALL_DIR}:"*) ;;
