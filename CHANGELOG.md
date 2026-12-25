@@ -8,18 +8,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Split `.github/workflows/pages-and-release.yml` into separate `pages.yml` (docs deploy on `main` `site/**` changes with commit-SHA cache-busting) and `release.yml` (`v*` tag builds with auto-generated `## What's Changed` notes from git history)
+- Removed the `Scripts` section from the docs sidebar
+
+## [4.2.3] - 2026-12-25
+
+### Fixed
+
+- Made the sticky docs sidebar independently scrollable (`max-height` + `overflow-y: auto`) with active-section scrollspy
+- Improved OS autodetection (`detected` badge), delegated tab click handling, and active tab contrast
+- Fixed the broken `#config` topnav anchor (now links to `#presets`)
+- Replaced the floating `Copy` button with a `.code-bar` header strip so long code lines never overlap the button
+- Widened desktop layout and fixed horizontal overflow in the 25-tool table
+- Added cache-busting query params on `styles.css` and `app.js` during Pages deploys
+
+## [4.2.2] - 2026-12-25
+
 ### Added
 
-- **Devin CLI support** — discover, parse, and resume Devin CLI sessions from `~/.local/share/devin/cli/sessions.db` (plus the `cli-next` install channel; override with `DEVIN_CLI_HOME`), with native resume via `devin -r <id>`. Conversation extraction walks the `message_nodes` tree from `main_chain_id`, pairs tool results with their calls, and classifies tool activity (exec/read/edit/grep/glob/web fetch/search/subagent), bringing supported tools to 20 and cross-tool handoff paths to 380
+- Hosted install/update and uninstall scripts (`install.ps1`, `install.sh`, `uninstall.ps1`, `uninstall.sh`) with SHA-256 verification against `SHA256SUMS.txt`
+- `continues uninstall [--purge]` command
 
-### Performance
+### Changed
 
-- **~7x faster index rebuild** — the unified session index now builds with lightweight discovery (head-scan metadata) instead of full-file parses: ~14.8s → ~2.1s cold on a machine with ~3,400 sessions; warm cache hits stay ~0.25s
-- **Parallel session discovery** — the sequential per-file loops in the Droid, Pi/OMP, Cursor, and CommandCode parsers now run with bounded concurrency (16), matching the Claude/Codex/Kiro parsers
-- **Faster JSONL head scans** — `scanJsonlHead` reads bounded 64KB chunks with a single file handle per scan instead of spawning a read stream per file, and stops as soon as the visitor has what it needs
-- **Codex summaries fixed** — discovery now recognizes user turns in `response_item` payloads (mirroring context extraction filters), so codex sessions stop scanning early and 783/900 previously "(no summary)" sessions now show real summaries
-- **Accurate lightweight ordering** — Droid, Pi/OMP, and CommandCode lightweight discovery uses file mtime for `updatedAt` (matching Claude), so active sessions sort correctly; empty session stubs are still filtered via exact line counts on small files only
+- Switched `continues update` to invoke the hosted platform installer for standalone binaries
+- Removed npm publishing workflows (`.github/workflows/publish.yml`, `.github/workflows/beta-publish.yml`) and `bunx`/`bun install -g` references
+- Rewrote `README.md` and the docs site with direct technical prose, OS tabs, and explicit safety guarantees
 
+### Fixed
+
+- Updated CLI banner tool count from 14 to 25
+
+## [4.2.1] - 2026-12-25
+
+### Added
+
+- Merged PR #1: 25 supported tools (including `antigravity`, `mistral-vibe`, `jcode`, `freebuff`, `agentty`/`xibe`), 16 opt-in `--native` session writers, neutral handoff prompts (#69), `.continues.schema.json` + default `.continues.yml` auto-creation, `continues update`/`upgrade`, `continues doctor`, and cross-platform standalone Bun release builds
+- Added prebuilt binary installation instructions to `README.md`
 
 ## [4.1.1] - 2026-08-05
 

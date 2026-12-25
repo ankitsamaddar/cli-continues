@@ -1,0 +1,49 @@
+name: Deploy GitHub Pages Docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy-pages:
+    name: Deploy GitHub Pages Docs
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Stamp version and cache-busting query params
+        run: |
+          VERSION="$(node -p "require('./package.json').version" 2>/dev/null || sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' package.json | head -n 1)"
+          SHA="${GITHUB_SHA::7}"
+          sed -i "s/id=\"version-pill\">v[^<]*</id=\"version-pill\">v${VERSION}</" site/index.html
+          sed -i "s/styles\.css?v=[^\"]*/styles.css?v=${SHA}/g" site/index.html
+          sed -i "s/app\.js?v=[^\"]*/app.js?v=${SHA}/g" site/index.html
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
