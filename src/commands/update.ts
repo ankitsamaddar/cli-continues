@@ -7,6 +7,8 @@ import chalk from 'chalk';
 const REPO = 'ankitsamaddar/cli-continues';
 const RELEASES_API = `https://api.github.com/repos/${REPO}/releases/latest`;
 const RELEASES_URL = `https://github.com/${REPO}/releases/latest`;
+const INSTALL_PS1_URL = 'https://ankitsamaddar.github.io/cli-continues/install.ps1';
+const INSTALL_SH_URL = 'https://ankitsamaddar.github.io/cli-continues/install.sh';
 
 interface GitHubRelease {
   tag_name?: string;
@@ -111,12 +113,34 @@ export async function updateCommand(options: { check?: boolean }, context: { ver
     return;
   }
 
-  console.log(chalk.gray('Running: bun install -g continues'));
-  const res = spawnSync('bun', ['install', '-g', 'continues'], { stdio: 'inherit' });
+  if (process.platform === 'win32') {
+    console.log(chalk.gray(`Updating via ${INSTALL_PS1_URL}...`));
+    const res = spawnSync(
+      'powershell',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `irm ${INSTALL_PS1_URL} | iex`],
+      { stdio: 'inherit' },
+    );
+    if (res.error || res.status !== 0) {
+      console.log(
+        chalk.yellow(
+          `Could not auto-update. Run:\n  irm ${INSTALL_PS1_URL} | iex\nOr download manually from:\n  ${releaseUrl}`,
+        ),
+      );
+      process.exitCode = 1;
+      return;
+    }
+    return;
+  }
+
+  console.log(chalk.gray(`Updating via ${INSTALL_SH_URL}...`));
+  const res = spawnSync('sh', ['-c', `curl -fsSL ${INSTALL_SH_URL} | sh`], { stdio: 'inherit' });
   if (res.error || res.status !== 0) {
-    console.log(chalk.yellow(`Could not auto-update via bun. Download a release binary from:\n  ${releaseUrl}`));
+    console.log(
+      chalk.yellow(
+        `Could not auto-update. Run:\n  curl -fsSL ${INSTALL_SH_URL} | sh\nOr download manually from:\n  ${releaseUrl}`,
+      ),
+    );
     process.exitCode = 1;
     return;
   }
-  console.log(chalk.green('Updated continues globally via bun.'));
 }

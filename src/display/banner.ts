@@ -16,7 +16,7 @@ const FALLBACK_BANNER_LINE: RotatingBannerLine = () =>
 const PRESET_PROMO_LINES: RotatingBannerLine[] = [
   () =>
     `${chalk.gray('🎛️ Preset:')} ${chalk.cyan('full')} ${chalk.gray(
-      'is ideal for rich handoff context (bunx continues --preset full).',
+      'is ideal for rich handoff context (continues --preset full).',
     )}`,
   () =>
     `${chalk.gray('🎛️ Preset:')} ${chalk.cyan('minimal')} ${chalk.gray(
@@ -284,7 +284,7 @@ export async function showBanner(version: string, supportsColor: boolean): Promi
     '  ' +
       chalk.bold.white(`v${version}`) +
       chalk.gray(' — never lose context across ') +
-      chalk.cyan('14 AI coding agents'),
+      chalk.cyan('25 AI coding agents'),
   );
   console.log();
   console.log(
@@ -308,7 +308,7 @@ export async function showBanner(version: string, supportsColor: boolean): Promi
       chalk.cyan('verbose') +
       chalk.gray(' · ') +
       chalk.cyan('full') +
-      chalk.gray(' (eg: bunx continues --preset full for better context handoff!)'),
+      chalk.gray(' (eg: continues --preset full for better context handoff!)'),
   );
   console.log(`  ${chalk.gray('💡 cont <n> or continues <tool> to quick-resume')}`);
   return await showRotatingBannerLine();

@@ -30,6 +30,7 @@ const tbody = document.getElementById('tools-tbody');
 const filterInput = document.getElementById('tool-filter');
 
 function renderTools(query = '') {
+  if (!tbody) return;
   const q = query.trim().toLowerCase();
   const rows = TOOLS.filter((row) => !q || row.some((cell) => cell.toLowerCase().includes(q)));
   tbody.innerHTML = rows
@@ -43,13 +44,34 @@ function renderTools(query = '') {
 renderTools();
 filterInput?.addEventListener('input', (e) => renderTools(e.target.value));
 
+function setOs(os) {
+  for (const tab of document.querySelectorAll('.os-tab')) {
+    const active = tab.getAttribute('data-os') === os;
+    tab.classList.toggle('active', active);
+    tab.setAttribute('aria-selected', String(active));
+  }
+  for (const panel of document.querySelectorAll('.os-panel')) {
+    panel.classList.toggle('active', panel.getAttribute('data-os') === os);
+  }
+}
+
+const defaultOs = /win/i.test(navigator.userAgent || '') ? 'windows' : 'unix';
+setOs(defaultOs);
+
+for (const tab of document.querySelectorAll('.os-tab')) {
+  tab.addEventListener('click', () => {
+    const os = tab.getAttribute('data-os');
+    if (os) setOs(os);
+  });
+}
+
 for (const btn of document.querySelectorAll('.copy-btn')) {
   btn.addEventListener('click', async () => {
     const text = btn.getAttribute('data-copy') || '';
     try {
       await navigator.clipboard.writeText(text);
       const prev = btn.textContent;
-      btn.textContent = 'Copied!';
+      btn.textContent = 'Copied';
       setTimeout(() => {
         btn.textContent = prev;
       }, 1500);

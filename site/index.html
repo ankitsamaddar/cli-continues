@@ -3,24 +3,25 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>continues — Cross-Tool AI Session Handoff CLI</title>
-  <meta name="description" content="Resume AI coding sessions across 24 tools including Claude Code, Codex, Gemini, JCode, Freebuff, Mistral Vibe, Antigravity, and more." />
+  <title>continues — CLI documentation</title>
+  <meta name="description" content="Read-only cross-tool session handoff CLI for 25 AI coding agents. Standalone binaries for Linux, macOS, and Windows." />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="#overview">
-        <span class="brand-badge">cont</span>
         <span class="brand-name">continues</span>
-        <span class="version-pill" id="version-pill">v4.2.0</span>
+        <span class="version-pill" id="version-pill">v4.2.2</span>
       </a>
       <nav class="topnav">
         <a href="#install">Install</a>
-        <a href="#tools">25 Tools</a>
+        <a href="#safety">Safety</a>
         <a href="#commands">Commands</a>
+        <a href="#tools">Tools (25)</a>
         <a href="#config">Config</a>
-        <a href="https://github.com/ankitsamaddar/cli-continues" target="_blank" rel="noreferrer">GitHub ↗</a>
+        <a href="https://github.com/ankitsamaddar/cli-continues/releases/latest" target="_blank" rel="noreferrer">Releases</a>
+        <a href="https://github.com/ankitsamaddar/cli-continues" target="_blank" rel="noreferrer">GitHub</a>
       </nav>
     </div>
   </header>
@@ -28,174 +29,271 @@
   <div class="layout">
     <aside class="sidebar">
       <div class="sidebar-group">
-        <div class="sidebar-title">Getting Started</div>
+        <div class="sidebar-title">Documentation</div>
         <a href="#overview">Overview</a>
-        <a href="#install">Installation</a>
-        <a href="#local-build">Local Build</a>
-        <a href="#binaries">Prebuilt Binaries</a>
+        <a href="#install">Install &amp; Update</a>
+        <a href="#uninstall">Uninstall</a>
+        <a href="#binaries">Manual Downloads</a>
+        <a href="#local-build">Build from Source</a>
       </div>
       <div class="sidebar-group">
         <div class="sidebar-title">Reference</div>
+        <a href="#safety">Safety Guarantees</a>
+        <a href="#commands">Commands</a>
         <a href="#tools">Supported Tools (25)</a>
-        <a href="#commands">CLI Commands</a>
-        <a href="#presets">Verbosity Presets</a>
-        <a href="#config">Configuration &amp; Env</a>
+        <a href="#presets">Presets &amp; Config</a>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-title">Scripts</div>
+        <a href="install.ps1">install.ps1</a>
+        <a href="install.sh">install.sh</a>
+        <a href="uninstall.ps1">uninstall.ps1</a>
+        <a href="uninstall.sh">uninstall.sh</a>
       </div>
     </aside>
 
     <main class="content">
-      <section id="overview" class="hero">
-        <p class="eyebrow">Cross-Tool AI Session Handoff CLI</p>
-        <h1>Pick up any AI coding session, in any other tool.</h1>
+      <section id="overview" class="intro">
+        <h1>continues</h1>
         <p class="lead">
-          <code>continues</code> reads native session storage (read-only) from <strong>25 AI coding agents</strong>,
-          extracts messages, file diffs, tool activity, todos, plans, memories, and reasoning, and hands them off
-          to your next tool — <strong>600 cross-tool paths</strong>.
+          A command-line tool that reads local session logs from 25 AI coding agents (strictly read-only)
+          and hands a session off to another agent—either as a markdown context file or as a new native session file.
         </p>
-        <div class="hero-actions">
-          <div class="code-box">
-            <code>bunx continues</code>
-            <button class="copy-btn" data-copy="bunx continues">Copy</button>
-          </div>
-          <a class="btn-secondary" href="#binaries">Download Binary</a>
+        <p class="meta-line">
+          Standalone binaries for Linux, macOS, and Windows · SHA-256 verified · MIT license · No npm publishing
+        </p>
+
+        <div class="os-tabs" role="tablist" aria-label="Operating system">
+          <button class="os-tab active" data-os="windows" role="tab" aria-selected="true">Windows (PowerShell)</button>
+          <button class="os-tab" data-os="unix" role="tab" aria-selected="false">Linux / macOS</button>
         </div>
 
-        <div class="pipeline-grid">
-          <div class="card">
-            <h3>1. Discovery</h3>
-            <p>Scans native storage across all 25 tools with cached indexing at <code>~/.continues/sessions.jsonl</code>.</p>
+        <div class="os-panel active" data-os="windows">
+          <div class="code-block">
+            <button class="copy-btn" data-copy="irm https://ankitsamaddar.github.io/cli-continues/install.ps1 | iex">Copy</button>
+            <pre><code>irm https://ankitsamaddar.github.io/cli-continues/install.ps1 | iex</code></pre>
           </div>
-          <div class="card">
-            <h3>2. Parsing</h3>
-            <p>Reads JSONL, JSON, YAML, SQLite, and Protobuf formats strictly read-only — never mutates tool state.</p>
-          </div>
-          <div class="card">
-            <h3>3. Extraction</h3>
-            <p>Pulls recent messages, file changes, tool calls, todos, plans, memories, and reasoning highlights.</p>
-          </div>
-          <div class="card">
-            <h3>4. Handoff</h3>
-            <p>Writes a per-session <code>.continues-handoff-*.md</code> and launches the target CLI ready for your instructions.</p>
+        </div>
+        <div class="os-panel" data-os="unix">
+          <div class="code-block">
+            <button class="copy-btn" data-copy="curl -fsSL https://ankitsamaddar.github.io/cli-continues/install.sh | sh">Copy</button>
+            <pre><code>curl -fsSL https://ankitsamaddar.github.io/cli-continues/install.sh | sh</code></pre>
           </div>
         </div>
       </section>
 
       <section id="install">
-        <h2>Installation</h2>
-        <p>Run directly with Bun without installing, or install globally:</p>
-        <div class="code-block">
-          <button class="copy-btn" data-copy="bunx continues">Copy</button>
-          <pre><code>bunx continues</code></pre>
-        </div>
-        <div class="code-block">
-          <button class="copy-btn" data-copy="bun install -g continues">Copy</button>
-          <pre><code>bun install -g continues    # gives you `continues` and `cont`</code></pre>
+        <h2>Install &amp; Update</h2>
+        <p>
+          The same script handles both initial installs and upgrades. If <code>continues</code> is already installed,
+          it checks the installed version against the latest GitHub release and replaces the binary only when a newer version is available.
+          Before moving the binary into place, it verifies the download against <code>SHA256SUMS.txt</code>.
+        </p>
+        <p class="muted">
+          Because GitHub Pages is static hosting, installers are published explicitly as
+          <a href="install.ps1"><code>install.ps1</code></a> and <a href="install.sh"><code>install.sh</code></a>
+          rather than a single User-Agent-switched URL.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Behavior</th><th>Windows (<code>install.ps1</code>)</th><th>Linux / macOS (<code>install.sh</code>)</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Default path</td><td><code>$HOME\.local\bin\continues.exe</code></td><td><code>~/.local/bin/continues</code></td></tr>
+              <tr><td>Short alias</td><td><code>cont.cmd</code> shim</td><td><code>cont</code> symlink</td></tr>
+              <tr><td>PATH setup</td><td>Adds to User <code>PATH</code> if missing</td><td>Prints export line if missing</td></tr>
+              <tr><td>Checksum</td><td><code>Get-FileHash -Algorithm SHA256</code></td><td><code>sha256sum</code> / <code>shasum -a 256</code></td></tr>
+              <tr><td>In-place update</td><td>Renames locked <code>.exe</code> before replacing</td><td>Atomic <code>mv -f</code></td></tr>
+            </tbody>
+          </table>
         </div>
 
-        <h3 id="local-build">Install from Local Build</h3>
+        <h3>Environment variables</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Variable</th><th>Description</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>CONTINUES_VERSION</code></td><td>Pin a specific release tag (for example <code>v4.2.2</code>)</td></tr>
+              <tr><td><code>CONTINUES_INSTALL_DIR</code></td><td>Override the installation directory</td></tr>
+              <tr><td><code>CONTINUES_FORCE=1</code></td><td>Reinstall even if already on the target version</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Update from the CLI</h3>
+        <div class="code-block">
+          <button class="copy-btn" data-copy="continues update --check&#10;continues update">Copy</button>
+          <pre><code>continues update --check   # check GitHub Releases without modifying anything
+continues update           # alias: continues upgrade</code></pre>
+        </div>
+        <p class="muted">
+          Standalone installs re-run the platform installer above. Local git clones run
+          <code>git pull --ff-only &amp;&amp; bun install &amp;&amp; bun run build &amp;&amp; bun link</code>.
+        </p>
+      </section>
+
+      <section id="uninstall">
+        <h2>Uninstall</h2>
+        <div class="os-tabs" role="tablist" aria-label="Operating system">
+          <button class="os-tab active" data-os="windows" role="tab" aria-selected="true">Windows (PowerShell)</button>
+          <button class="os-tab" data-os="unix" role="tab" aria-selected="false">Linux / macOS</button>
+        </div>
+        <div class="os-panel active" data-os="windows">
+          <div class="code-block">
+            <button class="copy-btn" data-copy="irm https://ankitsamaddar.github.io/cli-continues/uninstall.ps1 | iex">Copy</button>
+            <pre><code>irm https://ankitsamaddar.github.io/cli-continues/uninstall.ps1 | iex</code></pre>
+          </div>
+        </div>
+        <div class="os-panel" data-os="unix">
+          <div class="code-block">
+            <button class="copy-btn" data-copy="curl -fsSL https://ankitsamaddar.github.io/cli-continues/uninstall.sh | sh">Copy</button>
+            <pre><code>curl -fsSL https://ankitsamaddar.github.io/cli-continues/uninstall.sh | sh</code></pre>
+          </div>
+        </div>
+        <p>Or run from the CLI directly:</p>
+        <div class="code-block">
+          <button class="copy-btn" data-copy="continues uninstall&#10;continues uninstall --purge">Copy</button>
+          <pre><code>continues uninstall          # remove binary and alias only
+continues uninstall --purge  # also remove ~/.continues cache and config</code></pre>
+        </div>
+        <p class="muted">
+          Uninstall scripts keep <code>~/.continues</code> unless you pass <code>CONTINUES_PURGE=1</code>
+          (or <code>$env:CONTINUES_PURGE = '1'</code> in PowerShell). They never remove <code>~/.local/bin</code> from <code>PATH</code>.
+        </p>
+      </section>
+
+      <section id="binaries">
+        <h2>Manual Binary Downloads</h2>
+        <p>
+          Artifacts are built in GitHub Actions on every <code>v*</code> tag and published to
+          <a href="https://github.com/ankitsamaddar/cli-continues/releases/latest" target="_blank" rel="noreferrer">GitHub Releases</a>
+          with <code>SHA256SUMS.txt</code>.
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Platform</th><th>Architecture</th><th>File</th><th>Approx. size</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Linux</td><td>x86_64</td><td><code>continues-linux-x64</code></td><td>~163 MB</td></tr>
+              <tr><td>Linux</td><td>ARM64</td><td><code>continues-linux-arm64</code></td><td>~146 MB</td></tr>
+              <tr><td>macOS</td><td>x86_64</td><td><code>continues-darwin-x64</code></td><td>~152 MB</td></tr>
+              <tr><td>macOS</td><td>ARM64</td><td><code>continues-darwin-arm64</code></td><td>~141 MB</td></tr>
+              <tr><td>Windows</td><td>x86_64</td><td><code>continues-windows-x64.exe</code></td><td>~164 MB</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted">
+          Each executable bundles the Bun runtime via <code>bun build --compile</code>, which is why no external runtime is needed and why binaries are ~141–164 MB.
+        </p>
+      </section>
+
+      <section id="local-build">
+        <h2>Build from Source</h2>
+        <p>Requires <a href="https://bun.sh/" target="_blank" rel="noreferrer">Bun</a>.</p>
         <div class="code-block">
           <button class="copy-btn" data-copy="git clone https://github.com/ankitsamaddar/cli-continues&#10;cd cli-continues&#10;bun install&#10;bun run build&#10;bun link">Copy</button>
           <pre><code>git clone https://github.com/ankitsamaddar/cli-continues
 cd cli-continues
 bun install
 bun run build
-bun link                    # installs `continues` and `cont` globally</code></pre>
+bun link   # registers `continues` and `cont` globally</code></pre>
         </div>
+      </section>
 
-        <h3 id="binaries">Prebuilt Cross-Platform Executables</h3>
-        <p>Every tagged release publishes standalone single-file binaries on GitHub Releases (no runtime required):</p>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr><th>Platform</th><th>Architecture</th><th>Artifact</th></tr>
-            </thead>
-            <tbody>
-              <tr><td>Linux</td><td>x86_64</td><td><code>continues-linux-x64</code></td></tr>
-              <tr><td>Linux</td><td>ARM64</td><td><code>continues-linux-arm64</code></td></tr>
-              <tr><td>macOS</td><td>Intel (x64)</td><td><code>continues-darwin-x64</code></td></tr>
-              <tr><td>macOS</td><td>Apple Silicon (arm64)</td><td><code>continues-darwin-arm64</code></td></tr>
-              <tr><td>Windows</td><td>x86_64</td><td><code>continues-windows-x64.exe</code></td></tr>
-            </tbody>
-          </table>
+      <section id="safety">
+        <h2>Safety Guarantees</h2>
+        <ul class="plain-list">
+          <li><strong>Read-only discovery and parsing.</strong> All parsers under <code>src/parsers/</code> only read tool storage directories. Existing session files and databases are never modified or deleted.</li>
+          <li><strong>Opt-in native writes (<code>--native</code>).</strong> Writers under <code>src/writers/</code> only run when <code>--native</code> is explicitly passed, create brand-new files exclusively (<code>flag: 'wx'</code> or new SQLite databases), and never alter existing sessions.</li>
+          <li><strong>No automatic continuation.</strong> Handoff prompts instruct the target tool to read the context and wait for user instructions.</li>
+          <li><strong>Checksum verification.</strong> Both installers refuse to install if the downloaded binary does not match <code>SHA256SUMS.txt</code>.</li>
+          <li><strong>Safe default config creation.</strong> Creating a default <code>.continues.yml</code> in the working directory uses exclusive create so existing configs are never overwritten.</li>
+        </ul>
+      </section>
+
+      <section id="commands">
+        <h2>Commands</h2>
+        <div class="code-block">
+          <button class="copy-btn" data-copy="continues&#10;continues list&#10;continues list -q auth --all&#10;continues doctor&#10;continues resume abc123 --in gemini&#10;continues resume abc123 --in jcode --native&#10;continues resume abc123 --in codex --debug-prompt">Copy</button>
+          <pre><code>continues                                      # interactive picker
+continues list                                 # current directory sessions
+continues list -q auth --all                   # global keyword search
+continues doctor                               # verify installed CLIs and paths
+continues resume abc123 --in gemini            # markdown handoff
+continues resume abc123 --in jcode --native    # brand-new native session (16 targets)
+continues resume abc123 --in gemini --until 8 --copy --no-open
+continues resume abc123 --in codex --debug-prompt
+continues inspect abc123 --preset full         # inspect parsed context
+continues dump all ./sessions                  # bulk export markdown (--json for JSON)
+continues scan --rebuild                       # rebuild session index
+continues update --check                       # check for newer release
+continues uninstall                            # remove binary and alias</code></pre>
         </div>
+        <p class="muted">
+          Native writers (16): <code>claude</code>, <code>codex</code>, <code>copilot</code>, <code>opencode</code>,
+          <code>cursor</code>, <code>kilo-code</code>, <code>antigravity</code>, <code>kimi</code>, <code>qwen-code</code>,
+          <code>pi</code>, <code>omp</code>, <code>devin</code>, <code>mistral-vibe</code>, <code>jcode</code>,
+          <code>agentty</code>/<code>xibe</code>, and <code>freebuff</code>.
+        </p>
       </section>
 
       <section id="tools">
         <div class="section-head">
           <h2>Supported Tools (25)</h2>
-          <input id="tool-filter" type="search" placeholder="Filter tools, formats, or paths..." aria-label="Filter tools" />
+          <input id="tool-filter" type="search" placeholder="Filter by tool, format, or path" aria-label="Filter tools" />
         </div>
         <div class="table-wrap">
           <table id="tools-table">
             <thead>
-              <tr><th>Tool</th><th>CLI ID</th><th>Format</th><th>Storage Path</th><th>Env Override</th></tr>
+              <tr><th>Tool</th><th>ID</th><th>Format</th><th>Storage Path</th><th>Env Override</th></tr>
             </thead>
             <tbody id="tools-tbody"></tbody>
           </table>
         </div>
-      </section>
-
-      <section id="commands">
-        <h2>CLI Commands</h2>
-        <div class="code-block">
-          <button class="copy-btn" data-copy="continues&#10;continues list -q auth&#10;continues resume abc123 --in jcode --native&#10;continues resume abc123 --in gemini --until 8 --copy --no-open&#10;continues doctor">Copy</button>
-          <pre><code>continues                              # interactive TUI picker
-continues list                         # current directory sessions (--all for global)
-continues list -q auth                 # keyword search across sessions
-continues doctor                       # check installed CLIs &amp; storage paths
-continues resume abc123 --in jcode --native   # brand-new native session (16 writers)
-continues resume abc123 --in gemini    # cross-tool handoff (with live git snapshot)
-continues resume abc123 --in gemini --until 8 --copy --no-open
-continues resume abc123 --in codex --debug-prompt
-continues inspect abc123 --preset full # inspect parsed context
-continues dump all ./sessions          # export all sessions to markdown
-continues scan --rebuild               # force-rebuild session index</code></pre>
-        </div>
-        <p class="note">
-          Opt-in <code>--native</code> writers (brand-new files only, never modify existing sessions): <code>claude</code>,
-          <code>codex</code>, <code>copilot</code>, <code>opencode</code>, <code>cursor</code>, <code>kilo-code</code>,
-          <code>antigravity</code>, <code>kimi</code>, <code>qwen-code</code>, <code>pi</code>, <code>omp</code>,
-          <code>devin</code>, <code>mistral-vibe</code>, <code>jcode</code>, <code>agentty</code>/<code>xibe</code>,
-          and <code>freebuff</code>. Other tools fall back to <code>.continues-handoff-&lt;id&gt;.md</code>.
-        </p>
+        <p class="muted">Session index cache is stored at <code>~/.continues/sessions.jsonl</code> (5-minute TTL).</p>
       </section>
 
       <section id="presets">
-        <h2>Verbosity Presets</h2>
+        <h2>Presets &amp; Config</h2>
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>Preset</th><th>Messages</th><th>Tool Samples</th><th>Subagent Detail</th><th>When to Use</th></tr>
+              <tr><th>Preset</th><th>Messages</th><th>Tool samples</th><th>Subagent detail</th></tr>
             </thead>
             <tbody>
-              <tr><td><code>minimal</code></td><td>3</td><td>0</td><td>None</td><td>Quick context, token-constrained targets</td></tr>
-              <tr><td><code>standard</code></td><td>10</td><td>5</td><td>500 chars</td><td>Default balanced handoff</td></tr>
-              <tr><td><code>verbose</code></td><td>20</td><td>10</td><td>2000 chars</td><td>Debugging, multi-file tasks</td></tr>
-              <tr><td><code>full</code></td><td>50</td><td>All</td><td>Everything</td><td>Complete session capture</td></tr>
+              <tr><td><code>minimal</code></td><td>3</td><td>0</td><td>None</td></tr>
+              <tr><td><code>standard</code></td><td>10</td><td>5</td><td>500 chars</td></tr>
+              <tr><td><code>verbose</code></td><td>20</td><td>10</td><td>2000 chars</td></tr>
+              <tr><td><code>full</code></td><td>50</td><td>All</td><td>Full</td></tr>
             </tbody>
           </table>
         </div>
-      </section>
-
-      <section id="config">
-        <h2>Configuration &amp; Environment</h2>
-        <p>Drop a <code>.continues.yml</code> in your project root or <code>~/.continues/config.yml</code>:</p>
+        <p class="muted">
+          Resolution order: <code>--config &lt;path&gt;</code> → <code>.continues.yml</code> in cwd → <code>~/.continues/config.yml</code> → <code>standard</code>.
+        </p>
         <div class="code-block">
-          <button class="copy-btn" data-copy="preset: verbose&#10;recentMessages: 15&#10;shell:&#10;  maxSamples: 10&#10;  stdoutLines: 20">Copy</button>
-          <pre><code>preset: verbose
-recentMessages: 15
+          <button class="copy-btn" data-copy="# yaml-language-server: $schema=https://raw.githubusercontent.com/ankitsamaddar/cli-continues/main/.continues.schema.json&#10;preset: standard&#10;recentMessages: 10&#10;shell:&#10;  maxSamples: 5&#10;  stdoutLines: 15">Copy</button>
+          <pre><code># yaml-language-server: $schema=https://raw.githubusercontent.com/ankitsamaddar/cli-continues/main/.continues.schema.json
+preset: standard
+recentMessages: 10
 shell:
-  maxSamples: 10
-  stdoutLines: 20</code></pre>
+  maxSamples: 5
+  stdoutLines: 15</code></pre>
         </div>
-        <p>
-          You can also set per-tool default launch arguments via <code>CONTINUES_&lt;TOOL&gt;_ARGS</code> (for example,
-          <code>CONTINUES_CLAUDE_ARGS="--dangerously-skip-permissions"</code>).
+        <p class="muted">
+          Per-tool default launch flags can be set via <code>CONTINUES_&lt;TOOL&gt;_ARGS</code>
+          (for example <code>CONTINUES_CLAUDE_ARGS="--dangerously-skip-permissions"</code>).
         </p>
       </section>
 
       <footer class="footer">
-        MIT License · <a href="https://github.com/ankitsamaddar/cli-continues" target="_blank" rel="noreferrer">cli-continues</a>
+        MIT License · <a href="https://github.com/ankitsamaddar/cli-continues" target="_blank" rel="noreferrer">ankitsamaddar/cli-continues</a>
+        · <a href="https://github.com/ankitsamaddar/cli-continues/releases/latest" target="_blank" rel="noreferrer">Releases</a>
       </footer>
     </main>
   </div>

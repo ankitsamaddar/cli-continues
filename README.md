@@ -1,358 +1,276 @@
 # continues
 
-> You hit the rate limit mid-debug. 30 messages of context — file changes, architecture decisions, half-finished refactors — and now you either wait hours or start fresh in another tool. **`continues` grabs your session from whichever AI coding tool you were using and hands it off to another one.** Conversation history, file changes, working state — all of it comes along.
+`continues` reads local coding-agent session logs (read-only) and hands them off to another CLI agent, either as a markdown handoff file or as a new native session file.
 
-```bash
-bunx continues
-```
+Supports **25 tools** (600 cross-tool paths) and ships standalone single-file binaries for Linux, macOS, and Windows.
 
-https://github.com/user-attachments/assets/6945f3a5-bd19-45ab-9702-6df8e165a734
+- Docs: https://ankitsamaddar.github.io/cli-continues/
+- Releases: https://github.com/ankitsamaddar/cli-continues/releases/latest
+- License: MIT
 
-[![npm version](https://img.shields.io/npm/v/continues.svg)](https://www.npmjs.com/package/continues)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+> This repository is maintained as a standalone fork with GitHub Releases distribution. It does not publish to npm.
 
-## Supported tools
+## Install / Update
 
-25 AI coding agents, any-to-any handoff:
-
-**Claude Code** · **Codex** · **GitHub Copilot CLI** · **Gemini CLI** · **Cursor** · **Amp** · **Cline** · **Roo Code** · **Kilo Code** · **Kiro** · **Crush** · **OpenCode** · **Factory Droid** · **Antigravity** · **Kimi CLI** · **Qwen Code** · **Pi Coding Agent** · **Oh My Pi** · **Devin CLI** · **CommandCode** · **Mistral Vibe** · **VS Code Copilot** · **JCode** · **Freebuff** · **Agentty**
-
-That's 600 cross-tool handoff paths. Pick any source, pick any destination — it works.
-
-## Install
-
-No install needed — just run `bunx continues`. Or install globally:
-
-```bash
-bun install -g continues    # gives you `continues` and `cont`
-```
-
-### Download prebuilt binary (no runtime required)
-
-Download the latest standalone executable from [GitHub Releases](https://github.com/ankitsamaddar/cli-continues/releases/latest) along with `SHA256SUMS.txt`.
-
-**Linux / macOS:**
-
-```bash
-# Pick your binary:
-#   continues-linux-x64 | continues-linux-arm64 | continues-darwin-x64 | continues-darwin-arm64
-BIN="continues-linux-x64"
-BASE="https://github.com/ankitsamaddar/cli-continues/releases/latest/download"
-
-curl -fsSLO "$BASE/$BIN"
-curl -fsSLO "$BASE/SHA256SUMS.txt"
-grep " $BIN\$" SHA256SUMS.txt | (sha256sum -c - || shasum -a 256 -c -)
-
-chmod +x "$BIN"
-mkdir -p ~/.local/bin
-mv "$BIN" ~/.local/bin/continues
-# Optional alias: ln -sf ~/.local/bin/continues ~/.local/bin/cont
-```
+Running the installer again checks your current version and updates in place if a newer release is available. Binaries are verified against `SHA256SUMS.txt` before installation.
 
 **Windows (PowerShell):**
 
 ```powershell
-$base = "https://github.com/ankitsamaddar/cli-continues/releases/latest/download"
-New-Item -ItemType Directory -Force "$HOME\.local\bin" | Out-Null
-Invoke-WebRequest "$base/continues-windows-x64.exe" -OutFile "$HOME\.local\bin\continues.exe"
-Invoke-WebRequest "$base/SHA256SUMS.txt" -OutFile "$env:TEMP\SHA256SUMS.txt"
-Get-FileHash "$HOME\.local\bin\continues.exe" -Algorithm SHA256
-Get-Content "$env:TEMP\SHA256SUMS.txt" | Select-String "continues-windows-x64.exe"
-# Add $HOME\.local\bin to your User PATH if not already present.
+irm https://ankitsamaddar.github.io/cli-continues/install.ps1 | iex
 ```
 
-> **Updating standalone binaries:** run `continues update --check` to see if a newer release is available. For standalone binaries, `continues` points you to the latest release URL so you can replace the executable (local git clones update automatically via `continues update`).
+**Linux / macOS:**
 
-### Install from local build
+```sh
+curl -fsSL https://ankitsamaddar.github.io/cli-continues/install.sh | sh
+```
 
-```bash
+Both installers install `continues` and the short `cont` alias into `~/.local/bin` (on Windows, `$HOME\.local\bin` with a lightweight `cont.cmd` shim, added to your User `PATH` automatically).
+
+Optional environment variables:
+
+| Variable                | Purpose                                           |
+|:----------------------- |:------------------------------------------------- |
+| `CONTINUES_VERSION`     | Pin a specific release tag (e.g. `v4.2.1`)        |
+| `CONTINUES_INSTALL_DIR` | Override the install directory                    |
+| `CONTINUES_FORCE=1`     | Reinstall even when already on the target version |
+
+GitHub Pages is static hosting, so the installers are served explicitly as `.ps1` and `.sh` rather than a single User-Agent-switched `/install` endpoint.
+
+### Update an existing install
+
+```sh
+continues update --check   # check only
+continues update           # update in place (alias: upgrade)
+```
+
+For standalone binaries, `continues update` invokes the platform installer above. For a local git clone, it runs `git pull --ff-only && bun install && bun run build && bun link`.
+
+### Uninstall
+
+**Windows (PowerShell):**
+
+```powershell
+irm https://ankitsamaddar.github.io/cli-continues/uninstall.ps1 | iex
+```
+
+**Linux / macOS:**
+
+```sh
+curl -fsSL https://ankitsamaddar.github.io/cli-continues/uninstall.sh | sh
+```
+
+Or from the CLI itself:
+
+```sh
+continues uninstall          # remove binary and alias
+continues uninstall --purge  # also remove ~/.continues cache/config
+```
+
+For the standalone scripts, set `CONTINUES_PURGE=1` (Unix) or `$env:CONTINUES_PURGE = '1'` (PowerShell) to delete `~/.continues`.
+
+### Install from source (local build)
+
+Requires [Bun](https://bun.sh/).
+
+```sh
 git clone https://github.com/ankitsamaddar/cli-continues
 cd cli-continues
 bun install
 bun run build
-
-# Link globally from the local repo (installs `continues` and `cont`):
-bun link
-# Or using the package script:
-bun run link
+bun link   # registers `continues` and `cont` globally
 ```
 
-## How it works
+### Manual binary download
 
-1. **Discovery** — scans session directories for all 25 tools
-2. **Parsing** — reads each tool's native format (JSONL, JSON, SQLite, YAML — they're all different)
-3. **Extraction** — pulls recent messages, file changes, tool activity, AI reasoning
-4. **Handoff** — generates a structured context doc and injects it into the target tool
+Download an artifact and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/ankitsamaddar/cli-continues/releases/latest):
 
-The handoff document is designed so the receiving agent immediately understands what you were doing, what files were touched, what commands ran, and what's left to do.
+| Platform | Architecture | Artifact                    |
+|:-------- |:------------ |:--------------------------- |
+| Linux    | x86_64       | `continues-linux-x64`       |
+| Linux    | ARM64        | `continues-linux-arm64`     |
+| macOS    | x86_64       | `continues-darwin-x64`      |
+| macOS    | ARM64        | `continues-darwin-arm64`    |
+| Windows  | x86_64       | `continues-windows-x64.exe` |
+
+Standalone executables bundle the Bun runtime, so no external runtime is required (each binary is roughly 141–164 MB).
+
+```sh
+# Linux / macOS checksum verification
+grep " continues-linux-x64\$" SHA256SUMS.txt | (sha256sum -c - || shasum -a 256 -c -)
+```
+
+```powershell
+# Windows checksum verification
+Get-FileHash .\continues-windows-x64.exe -Algorithm SHA256
+Get-Content .\SHA256SUMS.txt | Select-String "continues-windows-x64.exe"
+```
+
+## Safety Guarantees
+
+- **Read-only parsers:** All code in `src/parsers/` only reads tool storage directories. Existing sessions are never modified or deleted.
+- **Opt-in native writers (`--native`):** Only run when explicitly requested. Writers create brand-new session files (`flag: 'wx'` or new SQLite databases) and never overwrite existing records.
+- **No silent auto-continue:** Handoff prompts instruct the target agent to read the context and wait for your next instruction.
+- **Checksum-verified installs:** Both installer scripts abort if `SHA256SUMS.txt` does not match the downloaded executable.
 
 ## Usage
 
-### Interactive (default)
+### Interactive picker
 
-Just run `continues`. It finds all your sessions, lets you pick one, and asks where to continue:
-
-```
-┌  continues — pick up where you left off
-│
-│  Found 1842 sessions across 19 CLI tools
-│    claude: 723  codex: 72  cursor: 68  copilot: 39  ...
-│
-◆  Select a session
-│  [claude]   2026-02-19 05:28  my-project    Debugging SSH tunnel config   84a36c5d
-│  [copilot]  2026-02-19 04:41  my-project    Migrate presets from Electron c2f5974c
-│  [codex]    2026-02-18 23:12  my-project    Fix OpenCode SQLite parser    a1e90b3f
-│  ...
-└
-
-◆  Continue in:
-│  ○ Gemini   ○ Codex   ○ Amp   ○ Kiro   ...
-└
+```sh
+continues
 ```
 
-When you run from a project directory, sessions from that directory are prioritized.
+Scans local storage, prioritizes sessions matching the current directory, lets you pick a session, and asks which tool to open.
 
-### Quick resume
+### Same-tool quick resume
 
-Skip the picker entirely — resume the Nth most recent session from a tool:
+Opens the Nth most recent session natively inside the same tool:
 
-```bash
-continues claude        # latest Claude session
-continues codex 3       # 3rd most recent Codex
-continues amp           # latest Amp
-continues cline         # latest Cline
-continues kiro          # latest Kiro
-continues crush         # latest Crush
-continues kimi          # latest Kimi
-continues qwen-code     # latest Qwen Code
-continues pi            # latest Pi session
-continues omp           # latest Oh My Pi session
-continues cmd           # latest CommandCode session
+```sh
+continues claude        # latest Claude Code session
+continues codex 3       # 3rd most recent Codex session
 continues jcode         # latest JCode session
 continues freebuff      # latest Freebuff session
-continues agentty       # latest Agentty session
+continues agentty       # latest Agentty / Xibe session
 continues mistral-vibe  # latest Mistral Vibe session
-continues antigravity   # latest Antigravity session
+continues antigravity   # latest Antigravity CLI session
 ```
 
-Works for all 25 tools. This uses **native resume** — same tool, full history, no context injection.
+Works for all 25 supported tool IDs.
 
 ### Cross-tool handoff
 
-This is the main thing. Start in one tool, finish in another:
-
-```bash
-# Hit the Claude rate limit? Hand it off to Gemini:
+```sh
+# Hand off a session as a markdown context file
 continues resume abc123 --in gemini
 
-# Or pass flags through to the destination tool:
+# Forward flags to the destination CLI
 continues resume abc123 --in codex --yolo --search --add-dir /tmp
 
-# Or print the exact handoff prompt without launching the target tool:
+# Print the exact prompt and exit without launching
 continues resume abc123 --in codex --debug-prompt
 
-# Opt-in native session export (creates a brand-new session, never modifies existing ones):
+# Opt-in native session creation (16 supported targets)
 continues resume abc123 --in jcode --native
 continues resume abc123 --in claude --native
-continues resume abc123 --in codex --native
 
-# Branch from an earlier turn, copy prompt to clipboard, or skip launching:
+# Branch from an earlier message, copy prompt to clipboard, or skip launching
 continues resume abc123 --in gemini --until 8 --copy --no-open
 ```
 
-Supported `--native` writers (**16 tools**): `claude`, `codex`, `copilot`, `opencode`, `cursor`, `kilo-code`, `antigravity`, `kimi`, `qwen-code`, `pi`, `omp`, `devin`, `mistral-vibe`, `jcode`, `agentty`/`xibe`, and `freebuff`. All writers strictly create brand-new files (`flag: 'wx'` / new DB) and never modify existing sessions or live SQLite stores. Other tools fall back cleanly to `.continues-handoff-<id>.md`.
+Common flags (model, sandbox, auto-approve, extra directories) are mapped to the target CLI's equivalent. Unrecognized flags are passed through unchanged.
 
-`continues` maps common flags (model, sandbox, auto-approve, extra dirs) to the target tool's equivalent. Anything it doesn't recognize gets passed through as-is.
+To always append default flags for a tool, set `CONTINUES_<TOOL>_ARGS` (for example `CONTINUES_CLAUDE_ARGS="--dangerously-skip-permissions"` or `CONTINUES_QWEN_CODE_ARGS="--yolo"`).
 
-To always launch a tool with extra flags (native resume and handoffs alike), set `CONTINUES_<TOOL>_ARGS`, e.g. `CONTINUES_CLAUDE_ARGS="--dangerously-skip-permissions"` or `CONTINUES_QWEN_CODE_ARGS="--yolo"`.
+Supported `--native` writers (**16 tools**): `claude`, `codex`, `copilot`, `opencode`, `cursor`, `kilo-code`, `antigravity`, `kimi`, `qwen-code`, `pi`, `omp`, `devin`, `mistral-vibe`, `jcode`, `agentty`/`xibe`, and `freebuff`. Other targets fall back to writing `.continues-handoff-<id>.md`.
 
-`--debug-prompt` is for handoff inspection and testing. It writes the handoff file as usual, then prints the exact prompt that would be passed to the target agent and exits without launching it.
+### Listing, diagnostics, inspection, export
 
-### Scripting & CI
-
-```bash
+```sh
 continues list                          # current directory sessions
 continues list --all                    # all sessions globally
-continues list -q auth                  # keyword search (id, summary, path, repo, branch, model)
-continues list --source claude --json   # JSON, filtered
-continues list --jsonl -n 10            # JSONL, last 10
-continues doctor                        # check installed CLIs & storage paths
-continues scan                          # discovery stats
-continues scan --rebuild                # force re-index
+continues list -q auth                  # search id, summary, path, repo, branch, model
+continues list --source claude --json   # JSON output
+continues list --jsonl -n 10            # JSONL output (last 10)
+continues doctor                        # check installed CLIs and storage paths
+continues scan                          # discovery statistics
+continues scan --rebuild                # force index rebuild
+continues inspect abc123 --preset full --write-md handoff.md
+continues dump all ./sessions           # bulk export markdown (--json for JSON)
 ```
 
-### Inspect (for debugging)
+## Commands
 
-See exactly what gets parsed and what ends up in the handoff:
+| Command                              | Description                                                                                 |
+|:------------------------------------ |:------------------------------------------------------------------------------------------- |
+| `continues`                          | Interactive session picker                                                                  |
+| `continues list` (`ls`)              | List sessions (`--all`, `-q`, `--source`, `--json`, `--jsonl`, `-n`)                        |
+| `continues resume <id>` (`r`)        | Resume or hand off (`--in`, `--native`, `--until`, `--copy`, `--no-open`, `--debug-prompt`) |
+| `continues doctor`                   | Verify installed CLIs and storage paths across all 25 tools                                 |
+| `continues inspect <id>`             | Inspect parsed session context (`--truncate`, `--write-md`, `--preset`)                     |
+| `continues dump <source\|all> <dir>` | Export sessions to markdown or JSON (`--json`, `--preset`, `--limit`)                       |
+| `continues scan`                     | Discovery statistics (`--rebuild`)                                                          |
+| `continues rebuild`                  | Force-rebuild the session index cache                                                       |
+| `continues update` (`upgrade`)       | Check for updates (`--check`) and update in place                                           |
+| `continues uninstall`                | Remove installed binary and alias (`--purge` removes `~/.continues`)                        |
+| `continues <tool> [n]`               | Quick-resume Nth session in the same tool                                                   |
 
-```bash
-continues inspect abc123                              # diagnostic view
-continues inspect abc123 --preset full --write-md handoff.md   # dump full markdown
-continues inspect abc123 --truncate 50                # compact one-liner view
-```
+Global flags: `--config <path>`, `--preset <name>`, `--no-chain`, `--all`, `--verbose`, `--debug`.
 
-### Dump (bulk export)
+## Verbosity Presets & Config
 
-Export all sessions to files for backup, analysis, or archival:
+| Preset     | Messages | Tool samples | Subagent detail |
+|:---------- |:-------- |:------------ |:--------------- |
+| `minimal`  | 3        | 0            | None            |
+| `standard` | 10       | 5            | 500 chars       |
+| `verbose`  | 20       | 10           | 2000 chars      |
+| `full`     | 50       | All          | Full            |
 
-```bash
-# Export all sessions to markdown (default)
-continues dump all ./sessions
-
-# Export specific tool's sessions
-continues dump claude ./sessions/claude
-continues dump gemini ./sessions/gemini
-
-# Export as JSON instead of markdown
-continues dump all ./sessions --json
-
-# Control verbosity with presets
-continues dump all ./sessions --preset full
-
-# Limit number of sessions
-continues dump all ./sessions --limit 50
-```
-
-File naming: `{source}_{id}.md` or `{source}_{id}.json`
-
-## Verbosity control
-
-Not every handoff needs to be a novel. Four presets control how much detail goes in:
-
-| Preset     | Messages | Tool samples | Subagent detail | When to use                              |
-|:---------- |:-------- |:------------ |:--------------- |:---------------------------------------- |
-| `minimal`  | 3        | 0            | None            | Quick context, token-constrained targets |
-| `standard` | 10       | 5            | 500 chars       | Default — good balance                   |
-| `verbose`  | 20       | 10           | 2000 chars      | Debugging, complex multi-file tasks      |
-| `full`     | 50       | All          | Everything      | Complete session capture                 |
-
-```bash
-continues resume abc123 --preset full
-```
-
-### YAML config
-
-For per-project defaults, drop a `.continues.yml` in your project root:
+Config resolution order: `--config <path>` → `.continues.yml` in cwd → `~/.continues/config.yml` → `standard`. When no explicit config path is given, `continues` writes a default `.continues.yml` (with schema link to `.continues.schema.json`) using exclusive create (`flag: 'wx'`), so existing files are never overwritten.
 
 ```yaml
-preset: verbose
-recentMessages: 15
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ankitsamaddar/cli-continues/main/.continues.schema.json
+preset: standard
+recentMessages: 10
 shell:
-  maxSamples: 10
-  stdoutLines: 20
+  maxSamples: 5
+  stdoutLines: 15
 ```
 
-Resolution order: `--config <path>` → `.continues.yml` in cwd → `~/.continues/config.yml` → `standard` preset. See `.continues.example.yml` for the full reference.
+## Supported Tools (25)
 
-## What gets extracted
+| Tool               | ID               | Format                                  | Storage Path                                              |
+|:------------------ |:---------------- |:--------------------------------------- |:--------------------------------------------------------- |
+| Claude Code        | `claude`         | JSONL                                   | `~/.claude/projects/`                                     |
+| Codex CLI          | `codex`          | JSONL                                   | `~/.codex/sessions/`                                      |
+| GitHub Copilot CLI | `copilot`        | YAML + JSONL                            | `~/.copilot/session-state/`                               |
+| Gemini CLI         | `gemini`         | JSON                                    | `~/.gemini/tmp/*/chats/`                                  |
+| OpenCode           | `opencode`       | SQLite                                  | `~/.local/share/opencode/storage/`                        |
+| Factory Droid      | `droid`          | JSONL + JSON                            | `~/.factory/sessions/`                                    |
+| Cursor AI          | `cursor`         | JSONL                                   | `~/.cursor/projects/*/agent-transcripts/`                 |
+| Amp                | `amp`            | JSON                                    | `~/.local/share/amp/threads/`                             |
+| Kiro               | `kiro`           | JSON                                    | `~/Library/Application Support/Kiro/workspace-sessions/`  |
+| Crush              | `crush`          | SQLite                                  | `~/.crush/crush.db`                                       |
+| Cline              | `cline`          | JSON                                    | VS Code `globalStorage/saoudrizwan.claude-dev/tasks/`     |
+| Roo Code           | `roo-code`       | JSON                                    | VS Code `globalStorage/rooveterinaryinc.roo-cline/tasks/` |
+| Kilo Code          | `kilo-code`      | JSON                                    | VS Code `globalStorage/kilocode.kilo-code/tasks/`         |
+| Antigravity        | `antigravity`    | PB + Brain + RPC                        | `~/.gemini/antigravity-cli/` & `~/.gemini/antigravity/`   |
+| Kimi CLI           | `kimi`           | JSONL + JSON                            | `~/.kimi/sessions/`                                       |
+| Qwen Code          | `qwen-code`      | JSONL                                   | `~/.qwen/projects/*/chats/`                               |
+| Pi Coding Agent    | `pi`             | JSONL                                   | `~/.pi/agent/sessions/`                                   |
+| Oh My Pi           | `omp`            | JSONL                                   | `~/.omp/agent/sessions/`                                  |
+| Devin CLI          | `devin`          | SQLite                                  | `~/.local/share/devin/cli/sessions.db`                    |
+| CommandCode        | `cmd`            | JSONL + metadata                        | `~/.commandcode/projects/`                                |
+| Mistral Vibe       | `mistral-vibe`   | JSONL (messages + unified journal)      | `~/.vibe/logs/session/`                                   |
+| VS Code Copilot    | `vscode-copilot` | JSON                                    | VS Code `workspaceStorage/*/chatSessions/`                |
+| JCode              | `jcode`          | JSON (sessions, todos, plans, memories) | `~/.jcode/`                                               |
+| Freebuff           | `freebuff`       | JSON (chat-messages + run-state)        | `~/.config/manicode/projects/`                            |
+| Agentty / Xibe     | `agentty`        | JSONL + meta JSON + `.ofs`              | `~/.agentty/threads/` & `~/.xibe/threads/`                |
 
-Every tool stores sessions differently — different formats, different schemas, different paths. Here's what `continues` reads:
-
-| Tool            | Format                                   | Where it lives                                            |
-|:--------------- |:---------------------------------------- |:--------------------------------------------------------- |
-| Claude Code     | JSONL                                    | `~/.claude/projects/`                                     |
-| Codex           | JSONL                                    | `~/.codex/sessions/`                                      |
-| Copilot         | YAML + JSONL                             | `~/.copilot/session-state/`                               |
-| Gemini CLI      | JSON                                     | `~/.gemini/tmp/*/chats/`                                  |
-| OpenCode        | SQLite                                   | `~/.local/share/opencode/storage/`                        |
-| Factory Droid   | JSONL + JSON                             | `~/.factory/sessions/`                                    |
-| Cursor          | JSONL                                    | `~/.cursor/projects/*/agent-transcripts/`                 |
-| Amp             | JSON                                     | `~/.local/share/amp/threads/`                             |
-| Kiro            | JSON                                     | `~/Library/Application Support/Kiro/workspace-sessions/`  |
-| Crush           | SQLite                                   | `~/.crush/crush.db`                                       |
-| Cline           | JSON                                     | VS Code `globalStorage/saoudrizwan.claude-dev/tasks/`     |
-| Roo Code        | JSON                                     | VS Code `globalStorage/rooveterinaryinc.roo-cline/tasks/` |
-| Kilo Code       | JSON                                     | VS Code `globalStorage/kilocode.kilo-code/tasks/`         |
-| Antigravity     | PB + brain artifacts + optional live RPC | `~/.gemini/antigravity-cli/` & `~/.gemini/antigravity/`   |
-| Kimi CLI        | JSONL + JSON                             | `~/.kimi/sessions/`                                       |
-| Qwen Code       | JSONL                                    | `~/.qwen/projects/*/chats/`                               |
-| Pi Coding Agent | JSONL                                    | `~/.pi/agent/sessions/`                                   |
-| Oh My Pi        | JSONL                                    | `~/.omp/agent/sessions/`                                  |
-| Devin CLI       | SQLite                                   | `~/.local/share/devin/cli/sessions.db`                    |
-| CommandCode     | JSONL + metadata                         | `~/.commandcode/projects/`                                |
-| Mistral Vibe    | JSONL (messages + unified journal)       | `~/.vibe/logs/session/`                                   |
-| VS Code Copilot | JSON                                     | VS Code `workspaceStorage/*/chatSessions/`                |
-| JCode           | JSON (sessions, todos, plans, memories)  | `~/.jcode/`                                               |
-| Freebuff        | JSON (chat-messages + run-state)         | `~/.config/manicode/projects/`                            |
-| Agentty / Xibe  | JSONL + meta JSON + `.ofs`               | `~/.agentty/threads/` & `~/.xibe/threads/`                |
-
-All reads are **read-only** — `continues` never modifies your session files. Index cached at `~/.continues/sessions.jsonl` (5-min TTL, auto-refresh).
-
-### Tool activity in handoffs
-
-The handoff document includes a **Tool Activity** section so the target agent knows what was *done*, not just what was *said*:
-
-```markdown
-## Tool Activity
-- **Bash** (×47): `$ npm test → exit 0` · `$ git status → exit 0` · `$ npm run build → exit 1`
-- **Edit** (×12): `edit src/auth.ts` · `edit src/api/routes.ts` · `edit tests/auth.test.ts`
-- **Grep** (×8): `grep "handleLogin" src/` · `grep "JWT_SECRET"` · `grep "middleware"`
-
-## Session Notes
-- **Model**: claude-sonnet-4
-- **Tokens**: 45,230 in / 12,847 out
-- 💭 Need to handle the edge case where token refresh races with logout
-```
-
-This works for all 25 tools — bash commands, file reads/writes/edits, grep/glob, MCP tool calls, thinking blocks, subagent dispatches, todos, memories, token usage, model info. The shared `SummaryCollector` keeps the format consistent regardless of source.
-
-Every handoff also includes the **full file path** of the original session, so the receiving tool can trace back to the raw data if needed.
-
-## Commands reference
-
-| Command                              | What it does                                                                               |
-|:------------------------------------ |:------------------------------------------------------------------------------------------ |
-| `continues`                          | Interactive TUI picker                                                                     |
-| `continues list`                     | List sessions (`--all`, `--query`, `--source`, `--json`, `--jsonl`, `-n`)                  |
-| `continues resume <id>`              | Resume by ID (`--in <tool>`, `--native`, `--until <n>`, `--copy`, `--no-open`, `--preset`) |
-| `continues doctor`                   | Check installed CLIs and storage paths for all 25 tools                                    |
-| `continues inspect <id>`             | Diagnostic view (`--truncate`, `--write-md`, `--preset`)                                   |
-| `continues dump <source\|all> <dir>` | Bulk export sessions (`--json`, `--preset`, `--limit`)                                     |
-| `continues scan`                     | Discovery stats (`--rebuild`)                                                              |
-| `continues rebuild`                  | Force-rebuild session index                                                                |
-| `continues update` (`upgrade`)       | Check for updates (`--check`) and upgrade local clone or global Bun install                |
-| `continues <tool> [n]`               | Quick-resume Nth session from any of the 25 tools                                          |
-
-Global flags: `--config <path>`, `--preset <name>`, `--verbose`, `--debug`
-
-## Community contributions
-
-This started as a 7-tool project and grew fast thanks to contributors:
-
-- **Factory Droid support** — [#1](https://github.com/ankitsamaddar/cli-continues/pull/1), first community parser
-- **Cursor AI support** — [#4](https://github.com/ankitsamaddar/cli-continues/pull/4) by [@Evrim267](https://github.com/Evrim267), with smart slug-to-path resolution
-- **Single-tool error handling** — [#3](https://github.com/ankitsamaddar/cli-continues/pull/3) by [@barisgirismen](https://github.com/barisgirismen), clear error when only one CLI is installed
-- **Env var overrides** — [#14](https://github.com/ankitsamaddar/cli-continues/pull/14) by [@yutakobayashidev](https://github.com/yutakobayashidev), respects `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME`, `XDG_DATA_HOME`
-
-The latest batch — **Amp, Kiro, Crush, Cline, Roo Code, Kilo Code, Antigravity, Kimi CLI, and Qwen Code** — was added by reverse-engineering [mnemo](https://github.com/Pilan-AI/mnemo)'s Go adapters and adapting the schemas for TypeScript. Along the way we also improved token/cache/model extraction for the existing Claude, Codex, Cursor, and Gemini parsers.
-
-**Bugs fixed in this round:**
-
-- Symlink traversal — `fs.Dirent.isDirectory()` returns `false` for symlinks; fixed with `isSymbolicLink() && statSync()` fallback
-- Zero-token display — no longer shows "0 in / 0 out" when a session has no token data
-- Key Decisions count — now respects the verbosity config instead of being hardcoded to 5
-
-## Requirements
-
-- **Node.js 22.5+** (uses built-in `node:sqlite` for OpenCode and Crush)
-- At least one of the 25 supported tools installed
+Session index cache: `~/.continues/sessions.jsonl` (5-minute TTL, auto-refresh).
 
 ## Development
 
-```bash
+```sh
 git clone https://github.com/ankitsamaddar/cli-continues
 cd cli-continues
 bun install
 
-bun run dev           # run with tsx, no build needed
-bun run build         # compile TypeScript
-bun run lint          # run Biome checks
-bun run test          # run Vitest unit tests
-bun run test:watch    # watch mode
-bun link              # link local `continues` / `cont` binary globally
+bun run dev     # run from source
+bun run check   # Biome lint + TypeScript build
+bun run test    # Vitest unit tests
+bun link        # link local `continues` / `cont` binary
 ```
 
-Adding a new tool? Create a parser in `src/parsers/`, add the tool name to `src/types/tool-names.ts`, register it in `src/parsers/registry.ts`. The registry has a compile-time completeness check — if you add a name but forget the parser, it throws at import.
+To add a parser:
+
+1. Add the tool ID to `src/types/tool-names.ts`.
+2. Add `src/parsers/<tool>.ts` (read-only).
+3. Register it in `src/parsers/registry.ts` (enforced by a completeness check at import).
+4. Add a fixture in `src/__tests__/fixtures/index.ts`.
+5. Add conversion tests in `src/__tests__/unit-conversions.test.ts`.
 
 ## License
 

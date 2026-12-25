@@ -21,6 +21,7 @@ import { resumeBySource } from './commands/quick-resume.js';
 import { rebuildCommand } from './commands/rebuild.js';
 import { resumeCommand } from './commands/resume-cmd.js';
 import { scanCommand } from './commands/scan.js';
+import { uninstallCommand } from './commands/uninstall.js';
 import { updateCommand } from './commands/update.js';
 import { logger, setLogLevel } from './logger.js';
 import { ALL_TOOLS, adapters, SOURCE_HELP } from './parsers/registry.js';
@@ -109,7 +110,7 @@ program
     `
 Quick start:
   $ continues
-  $ bunx continues --preset full
+  $ continues --preset full
   $ continues claude 1
 
 Core workflows:
@@ -240,6 +241,15 @@ program
   .option('--check', 'Only check for updates without installing')
   .action(async (options) => {
     await updateCommand(options, cliContext);
+  });
+
+// Uninstall command
+program
+  .command('uninstall')
+  .description('Uninstall continues (or unlink local build)')
+  .option('--purge', 'Also remove ~/.continues cache and config directory')
+  .action((options) => {
+    uninstallCommand(options);
   });
 
 // Doctor command
