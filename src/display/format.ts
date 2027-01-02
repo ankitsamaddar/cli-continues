@@ -19,7 +19,7 @@ function truncateEnd(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, Math.max(0, max - 1))}…` : text;
 }
 
-function repoName(session: UnifiedSession): string {
+export function repoName(session: UnifiedSession): string {
   const cwd = session.cwd || '';
   if (!cwd) return session.repo || '';
 
@@ -45,27 +45,32 @@ function terminalWidth(): number {
  * Format: [source]  YYYY-MM-DD HH:MM  project-name  summary...  session-id
  * Column widths adapt to the terminal; the session id is always shown in full.
  */
-export function formatSessionColored(session: UnifiedSession): string {
+export function formatSessionColored(
+  session: UnifiedSession,
+  options?: { showProject?: boolean; idWidth?: number },
+): string {
   const colorFn = sourceColors[session.source] || chalk.white;
   const source = colorFn(`[${session.source}]`.padEnd(10));
 
   const date = chalk.gray(session.updatedAt.toISOString().slice(0, 16).replace('T', ' '));
 
-  const repoRaw = truncateEnd(repoName(session), REPO_MAX);
-  const repo = chalk.cyan(repoRaw);
+  const showProject = options?.showProject !== false;
+  const repoRaw = showProject ? truncateEnd(repoName(session), REPO_MAX) : '';
+  const repo = repoRaw ? `${chalk.cyan(repoRaw)}  ` : '';
 
   const idText = session.id;
+  const idWidth = options?.idWidth ?? idText.length;
   // Fixed widths: source(10) + ' ' + date(16) + '  ' + repo + '  ' + '  ' + id
-  const fixed = 10 + 1 + 16 + 2 + repoRaw.length + 2 + 2 + idText.length;
+  const fixed = 10 + 1 + 16 + 2 + repoRaw.length + (repoRaw ? 2 : 0) + 2 + idWidth;
   const summaryMax = Math.max(MIN_SUMMARY, terminalWidth() - fixed);
 
   const summaryRaw = session.summary || '(no summary)';
   const summaryText = truncateEnd(summaryRaw, summaryMax);
   const summary = (session.summary ? chalk.white(summaryText) : chalk.gray(summaryText)).padEnd(summaryMax);
 
-  const id = chalk.gray(idText);
+  const id = chalk.gray(idText.padStart(idWidth));
 
-  return `${source} ${date}  ${repo}  ${summary}  ${id}`;
+  return `${source} ${date}  ${repo}${summary}  ${id}`;
 }
 
 /**

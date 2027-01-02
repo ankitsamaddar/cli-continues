@@ -1,6 +1,6 @@
 import chalk from 'chalk';
 import ora from 'ora';
-import { formatSessionColored } from '../display/format.js';
+import { formatSessionColored, repoName } from '../display/format.js';
 import { showNoSessionsHelp } from '../display/help.js';
 import type { SessionSource, UnifiedSession } from '../types/index.js';
 import { getAllSessions, getSessionsBySource, sessionsToJsonl } from '../utils/index.js';
@@ -73,12 +73,27 @@ export async function listCommand(
       return;
     }
 
+    // When every listed session lives in the same project (the common case —
+    // `cont list` is cwd-filtered unless --all), print the project once above
+    // the table and reclaim the column width for summaries.
+    const projectNames = new Set(displaySessions.map((s) => repoName(s)));
+    const sharedProject = projectNames.size === 1 ? [...projectNames][0] : null;
+    const idWidth = Math.max(...displaySessions.map((s) => s.id.length));
+
     // Print header
-    console.log(chalk.gray(`Found ${sessions.length} sessions (showing ${displaySessions.length}):`));
+    if (sharedProject) {
+      console.log(
+        chalk.gray(`Found ${sessions.length} sessions in `) +
+          chalk.cyan(sharedProject) +
+          chalk.gray(` (showing ${displaySessions.length}):`),
+      );
+    } else {
+      console.log(chalk.gray(`Found ${sessions.length} sessions (showing ${displaySessions.length}):`));
+    }
     console.log();
 
     for (const session of displaySessions) {
-      console.log(formatSessionColored(session));
+      console.log(formatSessionColored(session, { showProject: !sharedProject, idWidth }));
     }
   } catch (error) {
     console.error(chalk.red('Error:'), (error as Error).message);
