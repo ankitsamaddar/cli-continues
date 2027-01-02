@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.2.5] - 2026-01-02
+
+### Changed
+
+- **`cont list` display**: when every listed session shares one project (the default cwd-filtered view), the project prints once in the header (`Found N sessions in ~\Downloads\cli-continues`) instead of repeating per row, giving summaries more width; `--all` with mixed projects keeps the column
+- Session ids in `cont list` are right-aligned to the widest id so they end flush at the same column and all rows have equal width
+
 ## [5.2.4] - 2026-01-02
 
 ### Fixed
